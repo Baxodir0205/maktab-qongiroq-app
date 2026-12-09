@@ -1,0 +1,62 @@
+name: APK yig'ish
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: APK yig'ish
+        run: |
+          set -o pipefail
+          flutter --version
+          bash build_apk.sh 2>&1 | tee build.log
+
+      - name: Xatoni ko'rsatish
+        if: failure()
+        run: |
+          python3 - <<'PYEOF'
+          import os
+          if not os.path.exists('build.log'):
+              raise SystemExit
+          lines = open('build.log', encoding='utf-8', errors='replace').read().splitlines()
+          keys = ('rror', 'Exception', 'FAILURE', "isn't", 'not found', 'undefined', 'Undefined')
+          errs = [l for l in lines if any(k in l for k in keys)][:60]
+          msg = '\n'.join(['== XATOLAR =='] + errs + ['', '== OXIRGI QATORLAR =='] + lines[-80:])
+          msg = msg.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print('::error title=build::' + msg[:60000])
+          PYEOF
+
+      - name: APK nomini o'zgartirish
+        run: cp maktab_qongiroq/build/app/outputs/flutter-apk/app-release.apk maktab-qongiroq.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maktab-qongiroq-apk
+          path: maktab-qongiroq.apk
+
+      - name: Release (telefondan yuklab olish uchun)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: "Maktab qo'ng'irog'i v1.0.${{ github.run_number }}"
+          body: "Telefonda shu sahifadan **maktab-qongiroq.apk** ni yuklab olib o'rnating."
+          files: maktab-qongiroq.apk

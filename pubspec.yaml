@@ -1,0 +1,21 @@
+name: maktab_qongiroq
+description: "Maktab qo'ng'irog'i qurilmasini Bluetooth (BLE) orqali boshqarish ilovasi"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # 1.x versiya ataylab qotirilgan: API barqaror va litsenziya parametri talab qilinmaydi
+  flutter_blue_plus: 1.35.5
+  shared_preferences: ^2.3.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
