@@ -45,11 +45,6 @@ class NeedOnCard extends StatelessWidget {
       ],
     ];
 
-    final chips = <Widget>[
-      if (needBt) const _Chip(Icons.bluetooth, 'Bluetooth'),
-      if (needLoc) const _Chip(Icons.location_on, 'Joylashuv'),
-    ];
-    final tipStyle = TextStyle(color: c.muted, fontSize: 14, height: 1.5);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 22, 16, 16),
@@ -60,24 +55,6 @@ class NeedOnCard extends StatelessWidget {
         Text(sub, textAlign: TextAlign.center, style: TextStyle(color: c.muted, fontSize: 14)),
         const SizedBox(height: 18),
         IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: tiles)),
-        const SizedBox(height: 14),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-          decoration: BoxDecoration(color: c.paper, borderRadius: BorderRadius.circular(14)),
-          child: Text.rich(
-            TextSpan(style: tipStyle, children: [
-              const TextSpan(text: 'Tezroq: ekranni tepadan pastga suring va '),
-              for (int i = 0; i < chips.length; i++) ...[
-                if (i > 0) const TextSpan(text: ' va '),
-                WidgetSpan(alignment: PlaceholderAlignment.middle, child: chips[i]),
-              ],
-              TextSpan(text: chips.length > 1 ? ' belgilarini bosing.' : ' belgisini bosing.'),
-              if (needLoc)
-                const TextSpan(text: '\nIlova joylashuvingizni ishlatmaydi, bu Android talabi.'),
-            ]),
-          ),
-        ),
       ]),
     );
   }
@@ -155,27 +132,6 @@ class _NeedTile extends StatelessWidget {
                   ),
                 ),
         ),
-      ]),
-    );
-  }
-}
-
-/// Matn ichidagi kichik belgi (tezkor panel tugmasiga o'xshash)
-class _Chip extends StatelessWidget {
-  final IconData icon;
-  final String text;
-  const _Chip(this.icon, this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    final c = C.of(context);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(6, 2, 8, 2),
-      decoration: BoxDecoration(color: c.coldBg, borderRadius: BorderRadius.circular(10)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, size: 15, color: c.cold),
-        const SizedBox(width: 3),
-        Text(text, style: TextStyle(fontSize: 13, color: c.cold, fontWeight: FontWeight.w600)),
       ]),
     );
   }

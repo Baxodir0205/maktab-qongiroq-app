@@ -8,7 +8,7 @@ import 'models.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-const String kAppVersion = '1.3.1';
+const String kAppVersion = '1.3.2';
 
 class SettingsTab extends StatelessWidget {
   const SettingsTab({super.key});
