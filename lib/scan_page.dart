@@ -1,4 +1,4 @@
-// Qurilmani qidirish va ulanish ekrani
+// "Ulanish" ekrani: faqat maktab qo'ng'irog'i qurilmalarini qidiradi va ulanadi
 
 import 'dart:async';
 
@@ -7,6 +7,7 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 import 'ble.dart';
 import 'home_page.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 class ScanPage extends StatefulWidget {
@@ -20,7 +21,6 @@ class ScanPage extends StatefulWidget {
 class _ScanPageState extends State<ScanPage> {
   List<ScanResult> _results = [];
   bool _scanning = false;
-  bool _showAll = false;
   bool _busy = false;
   String _busyText = '';
   BluetoothAdapterState _adapter = BluetoothAdapterState.unknown;
@@ -35,7 +35,10 @@ class _ScanPageState extends State<ScanPage> {
   void initState() {
     super.initState();
     _resSub = FlutterBluePlus.scanResults.listen((r) {
-      if (mounted) setState(() => _results = r);
+      // Faqat bizning xizmat UUID si bor qurilmalar (boshqa Bluetooth qurilmalar ko'rinmaydi)
+      final own = r.where((x) => x.advertisementData.serviceUuids.contains(kSvcUuid)).toList()
+        ..sort((a, b) => b.rssi.compareTo(a.rssi));
+      if (mounted) setState(() => _results = own);
     });
     _scanSub = FlutterBluePlus.isScanning.listen((v) {
       if (mounted) setState(() => _scanning = v);
@@ -75,8 +78,8 @@ class _ScanPageState extends State<ScanPage> {
     if (_adapter != BluetoothAdapterState.on) return;
     try {
       await FlutterBluePlus.startScan(
-        withServices: _showAll ? <Guid>[] : [kSvcUuid],
-        timeout: const Duration(seconds: 8),
+        withServices: [kSvcUuid],
+        timeout: const Duration(seconds: 10),
       );
     } catch (e) {
       if (mounted) snack(context, "Qidirib bo'lmadi: $e");
@@ -92,7 +95,13 @@ class _ScanPageState extends State<ScanPage> {
   String _nameOf(ScanResult r) {
     if (r.advertisementData.advName.isNotEmpty) return r.advertisementData.advName;
     if (r.device.platformName.isNotEmpty) return r.device.platformName;
-    return 'Nomsiz qurilma';
+    return 'Maktab qo‘ng‘irog‘i';
+  }
+
+  String _signal(int rssi) {
+    if (rssi > -65) return 'signal yaxshi';
+    if (rssi > -80) return "signal o'rtacha";
+    return 'signal zaif';
   }
 
   Future<void> _connect(BluetoothDevice d, String name) async {
@@ -137,124 +146,110 @@ class _ScanPageState extends State<ScanPage> {
     }
   }
 
+  Widget _devRow(IconData icon, String name, String sub, VoidCallback onTap) {
+    final c = C.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(children: [
+          IconTile(icon),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+              Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: c.muted, fontSize: 13)),
+            ]),
+          ),
+          Icon(Icons.chevron_right, color: c.muted),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final c = C.of(context);
     final on = _adapter == BluetoothAdapterState.on;
-    final t = Theme.of(context);
+    final unauthorized = _adapter == BluetoothAdapterState.unauthorized;
 
-    Widget body;
-    if (_busy) {
-      body = Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const CircularProgressIndicator(),
-          const SizedBox(height: 16),
-          Text(_busyText),
-        ]),
-      );
-    } else if (!on) {
-      final unauthorized = _adapter == BluetoothAdapterState.unauthorized;
-      body = Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.bluetooth_disabled, size: 64, color: t.colorScheme.outline),
-            const SizedBox(height: 12),
-            Text(
-              unauthorized
-                  ? "Bluetooth uchun ruxsat berilmagan.\nTelefon sozlamalarida ilovaga «Yaqin atrofdagi qurilmalar» ruxsatini bering."
-                  : "Bluetooth o'chiq",
-              textAlign: TextAlign.center,
-              style: t.textTheme.titleMedium,
-            ),
-            const SizedBox(height: 16),
-            if (!unauthorized)
-              FilledButton.icon(
-                onPressed: () async {
-                  try {
-                    await FlutterBluePlus.turnOn();
-                  } catch (_) {}
-                },
-                icon: const Icon(Icons.bluetooth),
-                label: const Text('Yoqish'),
-              ),
-          ]),
-        ),
-      );
+    Widget status;
+    if (!on) {
+      status = StatusDot("Bluetooth yo'q", c.danger);
+    } else if (_scanning) {
+      status = StatusDot('Qidirilmoqda', c.warn);
     } else {
-      body = RefreshIndicator(
-        onRefresh: _scan,
-        child: ListView(
-          padding: const EdgeInsets.all(12),
-          children: [
-            Text('Qurilmani tanlang', style: t.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            if (_lastId != null)
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.history),
-                  title: Text(_lastName.isEmpty ? 'Oxirgi qurilma' : _lastName),
-                  subtitle: Text('Oxirgi ulangan · $_lastId'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _connect(BluetoothDevice.fromId(_lastId!), _lastName),
-                ),
-              ),
-            for (final r in _results)
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.notifications_active),
-                  title: Text(_nameOf(r)),
-                  subtitle: Text('${r.device.remoteId.str} · ${r.rssi} dBm'),
-                  trailing: Icon(
-                    r.rssi > -70
-                        ? Icons.signal_cellular_alt
-                        : (r.rssi > -85 ? Icons.signal_cellular_alt_2_bar : Icons.signal_cellular_alt_1_bar),
-                  ),
-                  onTap: () => _connect(r.device, _nameOf(r)),
-                ),
-              ),
-            if (_scanning)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Center(child: CircularProgressIndicator()),
-              ),
-            if (_results.isEmpty && !_scanning)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  "Qurilma topilmadi.\n"
-                  "• Qurilmaga tok berilganini tekshiring\n"
-                  "• Telefonni qurilmaga yaqinroq olib boring\n"
-                  "• Qurilmaga boshqa telefon ulanib turgan bo'lsa, u uzilishi kerak\n"
-                  "• Pastga tortib yoki «Qidirish» tugmasi bilan qayta qidiring",
-                  style: t.textTheme.bodyMedium,
-                ),
-              ),
-            const SizedBox(height: 8),
-            SwitchListTile(
-              title: const Text("Barcha BLE qurilmalarni ko'rsatish"),
-              subtitle: const Text('Qurilma ro‘yxatda chiqmasa yoqib ko‘ring'),
-              value: _showAll,
-              onChanged: (v) {
-                setState(() => _showAll = v);
-                _scan();
-              },
-            ),
-            const SizedBox(height: 80),
-          ],
-        ),
-      );
+      status = StatusDot('Ulanmagan', c.muted);
+    }
+
+    final children = <Widget>[
+      PageHeader('Ulanish', trailing: status),
+      Text(
+        "Maktab qo‘ng‘irog‘i qurilmasini tanlang. Ro‘yxatda faqat sizning qurilmalaringiz ko‘rinadi.",
+        style: TextStyle(color: c.muted, fontSize: 15),
+      ),
+      const SizedBox(height: 16),
+    ];
+
+    if (_busy) {
+      children.add(EmptyCard(icon: Icons.bluetooth, title: _busyText, text: 'Biroz kuting', loading: true));
+    } else if (!on) {
+      children.add(EmptyCard(
+        icon: Icons.bluetooth_disabled,
+        title: unauthorized ? 'Ruxsat berilmagan' : "Bluetooth o‘chiq",
+        text: unauthorized
+            ? "Telefon sozlamalarida ilovaga «Yaqin atrofdagi qurilmalar» ruxsatini bering."
+            : 'Qurilmaga ulanish uchun telefonda Bluetooth’ni yoqing.',
+        action: unauthorized
+            ? null
+            : DarkButton('Yoqish', icon: Icons.bluetooth, onTap: () async {
+                try {
+                  await FlutterBluePlus.turnOn();
+                } catch (_) {}
+              }),
+      ));
+    } else {
+      final lastInList = _lastId != null && _results.any((r) => r.device.remoteId.str == _lastId);
+      final rows = <Widget>[
+        if (_lastId != null && !lastInList)
+          _devRow(Icons.history, _lastName.isEmpty ? 'Oxirgi qurilma' : _lastName, 'Oxirgi ulangan qurilma',
+              () => _connect(BluetoothDevice.fromId(_lastId!), _lastName)),
+        for (final r in _results)
+          _devRow(
+            Icons.notifications_active_outlined,
+            _nameOf(r),
+            '${r.device.remoteId.str == _lastId ? 'Oxirgi ulangan · ' : ''}${_signal(r.rssi)}',
+            () => _connect(r.device, _nameOf(r)),
+          ),
+      ];
+      if (rows.isNotEmpty) {
+        children.add(Group(children: rows));
+        children.add(const SizedBox(height: 14));
+      }
+      if (_results.isEmpty) {
+        children.add(EmptyCard(
+          icon: Icons.bluetooth_searching,
+          loading: _scanning,
+          title: _scanning ? 'Qidirilmoqda...' : 'Qurilma topilmadi',
+          text: _scanning
+              ? 'Qurilma yaqinida turing'
+              : "Qurilmaga tok berilganini tekshiring va telefonni yaqinroq olib boring. "
+                  "Boshqa telefon ulanib turgan bo‘lsa, u uzilishi kerak.",
+          action: _scanning ? null : DarkButton('Qayta qidirish', icon: Icons.refresh, onTap: _scan),
+        ));
+      } else if (!_scanning) {
+        children.add(OutlineBtn('Qayta qidirish', icon: Icons.refresh, onTap: _scan));
+      }
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Maktab qo‘ng‘irog‘i')),
-      body: body,
-      floatingActionButton: (on && !_busy)
-          ? FloatingActionButton.extended(
-              onPressed: _scanning ? _stopScan : _scan,
-              icon: Icon(_scanning ? Icons.stop : Icons.search),
-              label: Text(_scanning ? "To'xtatish" : 'Qidirish'),
-            )
-          : null,
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          onRefresh: _scan,
+          child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 28), children: children),
+        ),
+      ),
     );
   }
 }

@@ -20,10 +20,13 @@ if [ ! -d "$APP" ]; then
   flutter create --org uz.maktab --project-name maktab_qongiroq --platforms android "$APP"
 fi
 
-# 2) Bizning kod va paketlar
+# 2) Bizning kod, shriftlar, ikonka va paketlar
 rm -f "$APP/test/widget_test.dart"
 cp -r "$SRC/lib/." "$APP/lib/"
 cp "$SRC/pubspec.yaml" "$APP/pubspec.yaml"
+if [ -d "$SRC/assets" ]; then mkdir -p "$APP/assets" && cp -r "$SRC/assets/." "$APP/assets/"; fi
+if [ -d "$SRC/test" ]; then mkdir -p "$APP/test" && cp -r "$SRC/test/." "$APP/test/"; fi
+if [ -d "$SRC/android_icons" ]; then cp -r "$SRC/android_icons/." "$APP/android/app/src/main/res/"; fi
 
 # 3) AndroidManifest: Bluetooth ruxsatlari va ilova nomi
 MAN="$APP/android/app/src/main/AndroidManifest.xml"
@@ -50,6 +53,10 @@ PYEOF
 # 4) Yig'ish
 cd "$APP"
 flutter pub get
+if [ "${PREP_ONLY:-0}" = "1" ]; then
+  echo "Loyiha tayyorlandi (PREP_ONLY=1, APK yig'ilmadi)"
+  exit 0
+fi
 flutter build apk --release
 
 echo ""

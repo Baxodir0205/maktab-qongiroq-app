@@ -1,265 +1,320 @@
-// "Sozlamalar" bo'limi: signal, usilitel, musiqa, rele, parol va h.k.
-
-import 'dart:convert';
+// "Sozlamalar" bo'limi: ro'yxat va har bir band uchun alohida sahifa
 
 import 'package:flutter/material.dart';
 
 import 'ble.dart';
+import 'internet_page.dart';
 import 'models.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
-class SettingsTab extends StatefulWidget {
+const String kAppVersion = '1.1';
+
+class SettingsTab extends StatelessWidget {
   const SettingsTab({super.key});
 
-  @override
-  State<SettingsTab> createState() => _SettingsTabState();
-}
-
-class _SettingsTabState extends State<SettingsTab> {
-  static const _intKeys = ['bc', 'bl', 'bg', 'ph', 'md', 'ms', 'tl', 'rf', 'rt', 'nh'];
-
-  final _form = GlobalKey<FormState>();
-  final Map<String, TextEditingController> _c = {};
-  final _name = TextEditingController();
-  final _pin1 = TextEditingController();
-  final _pin2 = TextEditingController();
-  bool _ra = true, _rh = true, _nr = true;
-  double _vol = 20;
-  bool _dirty = false;
-  bool _saving = false;
-  String _sig = '';
-
-  TextEditingController _t(String k) => _c.putIfAbsent(k, () => TextEditingController());
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-    ble.addListener(_onBle);
-  }
-
-  @override
-  void dispose() {
-    ble.removeListener(_onBle);
-    for (final c in _c.values) {
-      c.dispose();
-    }
-    _name.dispose();
-    _pin1.dispose();
-    _pin2.dispose();
-    super.dispose();
-  }
-
-  void _onBle() {
-    final s = jsonEncode(ble.cfg);
-    if (s != _sig && !_dirty && mounted) setState(_load);
-  }
-
-  void _load() {
-    final c = ble.cfg;
-    _sig = jsonEncode(c);
-    for (final k in _intKeys) {
-      _t(k).text = sv(c, k);
-    }
-    _name.text = sv(c, 'name');
-    _ra = bv(c, 'ra');
-    _rh = c.containsKey('rh') ? bv(c, 'rh') : true;
-    _nr = bv(c, 'nr');
-    _vol = iv(c, 'vol', 20).toDouble();
-    _dirty = false;
-  }
-
-  void _touch() {
-    if (!_dirty) setState(() => _dirty = true);
-  }
-
-  Future<void> _save() async {
-    if (!(_form.currentState?.validate() ?? false)) {
-      snack(context, "Ba'zi maydonlar noto'g'ri to'ldirilgan");
-      return;
-    }
-    final p1 = _pin1.text.trim(), p2 = _pin2.text.trim();
-    if (p1.isNotEmpty || p2.isNotEmpty) {
-      if (p1.length < 4) {
-        snack(context, "Yangi parol kamida 4 belgi bo'lsin");
-        return;
-      }
-      if (p1 != p2) {
-        snack(context, 'Parollar bir xil emas');
-        return;
-      }
-    }
-    final cmd = <String, dynamic>{
-      'c': 'setcfg',
-      for (final k in _intKeys) k: int.parse(_t(k).text),
-      'vol': _vol.round(),
-      'ra': _ra,
-      'rh': _rh,
-      'nr': _nr,
-    };
-    if (_name.text.trim().isNotEmpty) cmd['name'] = _name.text.trim();
-    if (p1.isNotEmpty) cmd['pin'] = p1;
-
-    setState(() => _saving = true);
-    final e = await ble.run(cmd);
-    if (e == null && p1.isNotEmpty && ble.device != null) {
-      await BleService.savePin(ble.device!.remoteId.str, p1, ble.deviceName);
-    }
-    _dirty = false;
-    await ble.request({'c': 'cfg'});
-    if (!mounted) return;
-    setState(() {
-      _saving = false;
-      _load();
-    });
-    _pin1.clear();
-    _pin2.clear();
-    snack(context, e ?? 'Saqlandi');
-  }
+  void _go(BuildContext context, Widget page) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context);
-    return Form(
-      key: _form,
-      child: ListView(
-        padding: const EdgeInsets.all(12),
-        children: [
-          SectionCard(title: "Qo'ng'iroq signali", icon: Icons.notifications, children: [
-            IntField(label: 'Signal soni', controller: _t('bc'), min: 1, max: 5, suffix: 'marta', onChanged: _touch),
-            IntField(label: 'Har signal uzunligi', controller: _t('bl'), min: 1, max: 30, suffix: 'sek', onChanged: _touch),
-            IntField(label: 'Signallar orasidagi tanaffus', controller: _t('bg'), min: 100, max: 5000, suffix: 'ms', onChanged: _touch),
-            Text('Masalan: 2 marta × 3 sek, orasi 800 ms — maktab zvonogiga o‘xshash.', style: t.textTheme.bodySmall),
-          ]),
-          SectionCard(title: 'Usilitel va musiqa', icon: Icons.speaker, children: [
-            IntField(label: 'Usilitelni tanaffusdan oldin yoqish', controller: _t('ph'), min: 5, max: 600, suffix: 'sek', onChanged: _touch),
-            IntField(label: 'Zvonokdan keyin musiqa boshlanishi', controller: _t('md'), min: 0, max: 60, suffix: 'sek', onChanged: _touch),
-            IntField(label: 'Tanaffus tugashidan oldin musiqani o‘chirish', controller: _t('ms'), min: 0, max: 120, suffix: 'sek', onChanged: _touch),
-            IntField(label: 'Usilitelni o‘chirishdan oldin kutish', controller: _t('tl'), min: 0, max: 20000, suffix: 'ms', onChanged: _touch),
-            Text('Ovoz balandligi: ${_vol.round()} / 30'),
-            Slider(
-              value: _vol,
-              min: 0,
-              max: 30,
-              divisions: 30,
-              label: '${_vol.round()}',
-              onChanged: (v) {
-                _dirty = true;
-                setState(() => _vol = v);
-              },
-            ),
-          ]),
-          SectionCard(title: 'Tasodifiy musiqa', icon: Icons.shuffle, children: [
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('SD kartadagi hamma fayldan tanlansin'),
-              subtitle: const Text("Kartada e'lon fayllari ham bo'lsa, o'chirib oraliqni ko'rsating"),
-              value: _ra,
-              onChanged: (v) {
-                _dirty = true;
-                setState(() => _ra = v);
-              },
-            ),
-            Row(children: [
-              Expanded(child: IntField(label: 'Birinchi trek', controller: _t('rf'), min: 1, max: 30, enabled: !_ra, onChanged: _touch)),
-              const SizedBox(width: 10),
-              Expanded(child: IntField(label: 'Oxirgi trek', controller: _t('rt'), min: 1, max: 30, enabled: !_ra, onChanged: _touch)),
-            ]),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.queue_music),
-              title: const Text('Trek nomlari'),
-              subtitle: const Text('0001.mp3 = 1-trek, 0002.mp3 = 2-trek ...'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TrackNamesPage())),
-            ),
-          ]),
-          SectionCard(title: 'Rele turi', icon: Icons.electrical_services, children: [
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: true, label: Text('Active HIGH')),
-                ButtonSegment(value: false, label: Text('Active LOW')),
-              ],
-              selected: {_rh},
-              onSelectionChanged: (v) {
-                _dirty = true;
-                setState(() => _rh = v.first);
-              },
-            ),
-            const SizedBox(height: 6),
-            Text('Rele tinch holatda o‘chiq turadigan variantni tanlang.', style: t.textTheme.bodySmall),
-          ]),
-          SectionCard(title: 'Kechki profilaktika', icon: Icons.nightlight_round, children: [
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Har kecha avtomatik qayta yoqilsin'),
-              subtitle: const Text("Uzoq ishlaganda qotib qolishning oldini oladi. Jadval va sozlamalar saqlanadi."),
-              value: _nr,
-              onChanged: (v) {
-                _dirty = true;
-                setState(() => _nr = v);
-              },
-            ),
-            IntField(label: 'Soat', controller: _t('nh'), min: 0, max: 23, enabled: _nr, onChanged: _touch),
-          ]),
-          SectionCard(title: 'Qurilma', icon: Icons.memory, children: [
-            TextField(
-              controller: _name,
-              maxLength: 20,
-              decoration: const InputDecoration(
-                labelText: 'Bluetooth nomi',
-                helperText: 'Qurilma qayta yoqilgandan keyin kuchga kiradi',
-                border: OutlineInputBorder(),
-                isDense: true,
+    return ListenableBuilder(
+      listenable: ble,
+      builder: (context, _) {
+        final c = C.of(context);
+        final cfg = ble.cfg;
+        final s = ble.status;
+        final wifi = iv(s, 'wifi'), tg = iv(s, 'tg');
+        String net;
+        Color dot;
+        if (!bv(cfg, 'won')) {
+          net = "Wi-Fi o‘chiq";
+          dot = c.muted;
+        } else if (wifi == 2) {
+          net = bv(cfg, 'tgon') ? (tg == 2 ? 'Wi-Fi ulangan · bot ishlayapti' : 'Wi-Fi ulangan · bot ulanmagan') : 'Wi-Fi ulangan';
+          dot = (bv(cfg, 'tgon') && tg != 2) ? c.warn : c.ok;
+        } else {
+          net = 'Wi-Fi ulanmagan';
+          dot = c.danger;
+        }
+
+        return SafeArea(
+          bottom: false,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+            children: [
+              const PageHeader('Sozlamalar'),
+              const SizedBox(height: 4),
+              Group(padding: const EdgeInsets.fromLTRB(14, 0, 6, 0), children: [
+                ListRow(
+                  icon: Icons.link,
+                  title: 'Ulanish',
+                  subtitle: ble.deviceName.isEmpty ? 'Qurilma' : ble.deviceName,
+                  dot: c.ok,
+                  onTap: () => _go(context, const ConnectionPage()),
+                ),
+                ListRow(
+                  icon: Icons.notifications_none,
+                  title: "Qo‘ng‘iroq signali",
+                  subtitle: '${iv(cfg, 'bc', 2)} marta × ${iv(cfg, 'bl', 3)} sek',
+                  onTap: () => _go(context, const SignalPage()),
+                ),
+                ListRow(
+                  icon: Icons.speaker_outlined,
+                  title: 'Usilitel va musiqa',
+                  subtitle: 'Ovoz ${iv(cfg, 'vol', 20)}/30',
+                  onTap: () => _go(context, const AudioPage()),
+                ),
+                ListRow(
+                  icon: Icons.wifi,
+                  title: 'Internet va Telegram',
+                  subtitle: net,
+                  dot: dot,
+                  onTap: () => _go(context, const InternetPage()),
+                ),
+                ListRow(
+                  icon: Icons.memory,
+                  title: 'Qurilma',
+                  subtitle: 'Rele: ${bv(cfg, 'rh') ? 'Active HIGH' : 'Active LOW'} · parol, nomi',
+                  onTap: () => _go(context, const DevicePage()),
+                ),
+              ]),
+              const SizedBox(height: 14),
+              Text(
+                'Ilova $kAppVersion${ble.fw.isEmpty ? '' : ' · Dastur ${ble.fw}'}',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.muted, fontSize: 14),
               ),
-              onChanged: (_) => _touch(),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _pin1,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'Yangi parol (o‘zgartirmaslik uchun bo‘sh qoldiring)',
-                helperText: 'Ilova va Telegram bot (/login) uchun bitta parol',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-              onChanged: (_) => _touch(),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _pin2,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'Yangi parolni takrorlang',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-              onChanged: (_) => _touch(),
-            ),
-          ]),
-          FilledButton.icon(
-            onPressed: _saving ? null : _save,
-            icon: _saving
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.save),
-            label: const Text('Barchasini saqlash'),
+            ],
           ),
-          if (_dirty)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text('Saqlanmagan o‘zgarishlar bor', textAlign: TextAlign.center, style: TextStyle(color: t.colorScheme.error)),
-            ),
-          const SizedBox(height: 32),
-        ],
-      ),
+        );
+      },
     );
   }
 }
 
 // ================================================================
-//  Trek nomlari
+//  Saqlash yordamchisi
 // ================================================================
+Future<bool> saveCfg(BuildContext context, Map<String, dynamic> values) async {
+  final e = await ble.run({'c': 'setcfg', ...values});
+  await ble.request({'c': 'cfg'});
+  if (context.mounted) snack(context, e ?? 'Saqlandi');
+  return e == null;
+}
+
+// ================================================================
+//  Ulanish
+// ================================================================
+class ConnectionPage extends StatelessWidget {
+  const ConnectionPage({super.key});
+
+  String _uptime(int s) {
+    final d = s ~/ 86400, h = (s % 86400) ~/ 3600, m = (s % 3600) ~/ 60;
+    if (d > 0) return '$d kun $h soat';
+    if (h > 0) return '$h soat $m daq';
+    return '$m daq';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: ble,
+      builder: (context, _) {
+        final c = C.of(context);
+        final s = ble.status;
+        return SubPage(title: 'Ulanish', children: [
+          const SizedBox(height: 4),
+          Group(padding: const EdgeInsets.all(16), divided: false, children: [
+            Row(children: [
+              const IconTile(Icons.notifications_active_outlined, size: 48),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(ble.deviceName, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 17)),
+                  const SizedBox(height: 2),
+                  Row(children: [
+                    Container(width: 7, height: 7, decoration: BoxDecoration(color: c.ok, shape: BoxShape.circle)),
+                    const SizedBox(width: 7),
+                    Text('Bluetooth orqali ulangan', style: TextStyle(color: c.muted, fontSize: 14)),
+                  ]),
+                ]),
+              ),
+            ]),
+          ]),
+          const GroupTitle("Ma'lumot"),
+          Group(children: [
+            ItemRow('Dastur versiyasi', value: ble.fw.isEmpty ? '—' : ble.fw),
+            ItemRow('Qurilma manzili', value: ble.device?.remoteId.str ?? '—'),
+            ItemRow('Uzluksiz ishlayapti', value: _uptime(iv(s, 'up'))),
+            ItemRow('Ishga tushish raqami', value: '${iv(s, 'boot')}'),
+            ItemRow("Bo‘sh xotira", value: '${iv(s, 'heap') ~/ 1024} KB'),
+          ]),
+          const SizedBox(height: 20),
+          DarkButton('Boshqa qurilmaga ulanish', icon: Icons.bluetooth_searching, onTap: () => ble.disconnect()),
+          const SizedBox(height: 10),
+          OutlineBtn('Qurilmani qayta yoqish', icon: Icons.restart_alt, onTap: () async {
+            final ok = await confirm(context, 'Qayta yoqish',
+                "Qurilma qayta yuklanadi va aloqa uziladi. 10–15 soniyadan keyin qayta ulaning.",
+                ok: 'Qayta yoqish');
+            if (ok) await ble.send({'c': 'reboot'});
+          }),
+        ]);
+      },
+    );
+  }
+}
+
+// ================================================================
+//  Qo'ng'iroq signali
+// ================================================================
+class SignalPage extends StatefulWidget {
+  const SignalPage({super.key});
+
+  @override
+  State<SignalPage> createState() => _SignalPageState();
+}
+
+class _SignalPageState extends State<SignalPage> {
+  late int bc = iv(ble.cfg, 'bc', 2), bl = iv(ble.cfg, 'bl', 3), bg = iv(ble.cfg, 'bg', 800);
+  bool _saving = false;
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    final ok = await saveCfg(context, {'bc': bc, 'bl': bl, 'bg': bg});
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (ok) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = C.of(context);
+    return SubPage(
+      title: "Qo‘ng‘iroq signali",
+      bottom: DarkButton('Saqlash', busy: _saving, onTap: _save),
+      children: [
+        Text(
+          "Maktab zvonogi bir uzun signal emas, o‘rta uzunlikdagi bir necha signal beradi.",
+          style: TextStyle(color: c.muted, fontSize: 15),
+        ),
+        const SizedBox(height: 14),
+        Group(children: [
+          ItemRow('Signal soni', hint: 'necha marta chalinadi',
+              trailing: MiniStepper(value: bc, min: 1, max: 5, unit: 'marta', onChanged: (v) => setState(() => bc = v))),
+          ItemRow('Har signal', hint: 'bitta signal uzunligi',
+              trailing: MiniStepper(value: bl, min: 1, max: 30, unit: 'sek', onChanged: (v) => setState(() => bl = v))),
+          ItemRow('Orasidagi tanaffus', hint: 'signallar orasi',
+              trailing: MiniStepper(
+                  value: bg, min: 100, max: 5000, step: 100, unit: 'ms', onChanged: (v) => setState(() => bg = v))),
+        ]),
+        const SizedBox(height: 12),
+        Text(
+          'Hozir: $bc marta × $bl sek, orasi ${(bg / 1000).toStringAsFixed(1)} sek',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: c.muted, fontSize: 14),
+        ),
+      ],
+    );
+  }
+}
+
+// ================================================================
+//  Usilitel va musiqa
+// ================================================================
+class AudioPage extends StatefulWidget {
+  const AudioPage({super.key});
+
+  @override
+  State<AudioPage> createState() => _AudioPageState();
+}
+
+class _AudioPageState extends State<AudioPage> {
+  late int ph = iv(ble.cfg, 'ph', 120),
+      md = iv(ble.cfg, 'md', 10),
+      ms = iv(ble.cfg, 'ms', 10),
+      tl = iv(ble.cfg, 'tl', 2000),
+      rf = iv(ble.cfg, 'rf', 1),
+      rt = iv(ble.cfg, 'rt', 30);
+  late double vol = iv(ble.cfg, 'vol', 20).toDouble();
+  late bool ra = ble.cfg.containsKey('ra') ? bv(ble.cfg, 'ra') : true;
+  bool _saving = false;
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    final ok = await saveCfg(context, {
+      'ph': ph,
+      'md': md,
+      'ms': ms,
+      'tl': tl,
+      'vol': vol.round(),
+      'ra': ra,
+      'rf': rf,
+      'rt': rt < rf ? rf : rt,
+    });
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (ok) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = C.of(context);
+    return SubPage(
+      title: 'Usilitel va musiqa',
+      bottom: DarkButton('Saqlash', busy: _saving, onTap: _save),
+      children: [
+        const GroupTitle('Ovoz balandligi'),
+        Group(padding: const EdgeInsets.fromLTRB(8, 8, 16, 8), divided: false, children: [
+          Row(children: [
+            Expanded(
+              child: Slider(
+                value: vol,
+                min: 0,
+                max: 30,
+                divisions: 30,
+                onChanged: (v) => setState(() => vol = v),
+              ),
+            ),
+            SizedBox(width: 40, child: Text('${vol.round()}', textAlign: TextAlign.right, style: disp(16, color: c.ink))),
+          ]),
+        ]),
+        const GroupTitle('Tanaffus vaqtlari'),
+        Group(children: [
+          ItemRow('Usilitelni oldin yoqish', hint: 'tanaffusdan oldin qizishi uchun',
+              trailing: MiniStepper(value: ph, min: 5, max: 600, step: 5, unit: 'sek', onChanged: (v) => setState(() => ph = v))),
+          ItemRow('Musiqa boshlanishi', hint: 'zvonokdan keyin',
+              trailing: MiniStepper(value: md, min: 0, max: 60, unit: 'sek', onChanged: (v) => setState(() => md = v))),
+          ItemRow("Musiqani o‘chirish", hint: 'tanaffus tugashidan oldin',
+              trailing: MiniStepper(value: ms, min: 0, max: 120, unit: 'sek', onChanged: (v) => setState(() => ms = v))),
+          ItemRow("Usilitelni o‘chirish", hint: 'oxirgi zvonokdan keyin',
+              trailing: MiniStepper(
+                  value: tl, min: 0, max: 20000, step: 500, unit: 'ms', onChanged: (v) => setState(() => tl = v))),
+        ]),
+        const GroupTitle('Tasodifiy musiqa'),
+        Group(children: [
+          ItemRow('Kartadagi hamma fayldan',
+              hint: "e’lon fayllari bo‘lsa, o‘chirib oraliq bering",
+              trailing: Switch(value: ra, onChanged: (v) => setState(() => ra = v))),
+          ItemRow('Birinchi trek',
+              trailing: MiniStepper(value: rf, min: 1, max: 30, enabled: !ra, onChanged: (v) => setState(() => rf = v))),
+          ItemRow('Oxirgi trek',
+              trailing: MiniStepper(value: rt, min: 1, max: 30, enabled: !ra, onChanged: (v) => setState(() => rt = v))),
+        ]),
+        const SizedBox(height: 14),
+        Group(padding: const EdgeInsets.fromLTRB(14, 0, 6, 0), children: [
+          ListRow(
+            icon: Icons.queue_music,
+            title: 'Trek nomlari',
+            subtitle: '0001.mp3 = 1-trek, 0002.mp3 = 2-trek ...',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TrackNamesPage())),
+          ),
+        ]),
+      ],
+    );
+  }
+}
+
 class TrackNamesPage extends StatefulWidget {
   const TrackNamesPage({super.key});
 
@@ -292,38 +347,129 @@ class _TrackNamesPageState extends State<TrackNamesPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Trek nomlari')),
-      body: ListView(
-        padding: const EdgeInsets.all(12),
-        children: [
-          Text(
-            "SD kartadagi fayllar tartibi bo'yicha nom bering. Bo'sh qoldirilsa, raqam bilan ko'rinadi.",
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 10),
+    final c = C.of(context);
+    return SubPage(
+      title: 'Trek nomlari',
+      bottom: DarkButton('Saqlash', busy: _saving, onTap: _save),
+      children: [
+        Text("SD kartadagi fayllar tartibi bo‘yicha nom bering. Bo‘sh qoldirilsa, raqam bilan ko‘rinadi.",
+            style: TextStyle(color: c.muted, fontSize: 15)),
+        const SizedBox(height: 14),
+        Group(padding: const EdgeInsets.fromLTRB(16, 6, 16, 6), divided: false, children: [
           for (int i = 0; i < 30; i++)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: TextField(
-                controller: _c[i],
-                maxLength: 23,
-                decoration: InputDecoration(
-                  labelText: '${i + 1}-trek',
-                  border: const OutlineInputBorder(),
-                  isDense: true,
-                  counterText: '',
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(children: [
+                SizedBox(width: 34, child: Text('${i + 1}', style: disp(14, color: c.muted))),
+                Expanded(
+                  child: TextField(
+                    controller: _c[i],
+                    maxLength: 23,
+                    decoration: const InputDecoration(hintText: 'nom yo‘q', counterText: ''),
+                  ),
                 ),
-              ),
+              ]),
             ),
-          const SizedBox(height: 70),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _saving ? null : _save,
-        icon: const Icon(Icons.save),
-        label: const Text('Saqlash'),
-      ),
+        ]),
+      ],
+    );
+  }
+}
+
+// ================================================================
+//  Qurilma: rele turi, profilaktika, nomi, parol
+// ================================================================
+class DevicePage extends StatefulWidget {
+  const DevicePage({super.key});
+
+  @override
+  State<DevicePage> createState() => _DevicePageState();
+}
+
+class _DevicePageState extends State<DevicePage> {
+  late bool rh = ble.cfg.containsKey('rh') ? bv(ble.cfg, 'rh') : true;
+  late bool nr = bv(ble.cfg, 'nr');
+  late int nh = iv(ble.cfg, 'nh', 3);
+  late final TextEditingController _name = TextEditingController(text: sv(ble.cfg, 'name'));
+  final _p1 = TextEditingController();
+  final _p2 = TextEditingController();
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _p1.dispose();
+    _p2.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final p1 = _p1.text.trim(), p2 = _p2.text.trim();
+    if (p1.isNotEmpty || p2.isNotEmpty) {
+      if (p1.length < 4) {
+        snack(context, "Yangi parol kamida 4 belgi bo‘lsin");
+        return;
+      }
+      if (p1 != p2) {
+        snack(context, 'Parollar bir xil emas');
+        return;
+      }
+    }
+    final v = <String, dynamic>{'rh': rh, 'nr': nr, 'nh': nh};
+    if (_name.text.trim().isNotEmpty) v['name'] = _name.text.trim();
+    if (p1.isNotEmpty) v['pin'] = p1;
+    setState(() => _saving = true);
+    final ok = await saveCfg(context, v);
+    if (ok && p1.isNotEmpty && ble.device != null) {
+      await BleService.savePin(ble.device!.remoteId.str, p1, ble.deviceName);
+    }
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (ok) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = C.of(context);
+    return SubPage(
+      title: 'Qurilma',
+      bottom: DarkButton('Saqlash', busy: _saving, onTap: _save),
+      children: [
+        const GroupTitle('Rele turi'),
+        Seg<bool>(
+          options: const [(true, 'Active HIGH', null), (false, 'Active LOW', null)],
+          value: rh,
+          onChanged: (v) => setState(() => rh = v),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+          child: Text("Rele tinch holatda o‘chiq turadigan variantni tanlang.",
+              style: TextStyle(color: c.muted, fontSize: 13)),
+        ),
+        const GroupTitle('Kechki profilaktika'),
+        Group(children: [
+          ItemRow('Har kecha qayta yoqilsin',
+              hint: "uzoq ishlaganda qotib qolmasligi uchun",
+              trailing: Switch(value: nr, onChanged: (v) => setState(() => nr = v))),
+          ItemRow('Soat',
+              trailing: MiniStepper(value: nh, min: 0, max: 23, unit: 'soat', enabled: nr, onChanged: (v) => setState(() => nh = v))),
+        ]),
+        const GroupTitle('Bluetooth nomi'),
+        Group(padding: const EdgeInsets.all(16), divided: false, children: [
+          TextField(controller: _name, maxLength: 20, decoration: const InputDecoration(counterText: '')),
+          const SizedBox(height: 6),
+          Text('Qurilma qayta yoqilgandan keyin kuchga kiradi', style: TextStyle(color: c.muted, fontSize: 13)),
+        ]),
+        const GroupTitle('Parol'),
+        Group(padding: const EdgeInsets.all(16), divided: false, children: [
+          TextField(controller: _p1, obscureText: true, decoration: const InputDecoration(hintText: 'Yangi parol')),
+          const SizedBox(height: 10),
+          TextField(controller: _p2, obscureText: true, decoration: const InputDecoration(hintText: 'Yangi parolni takrorlang')),
+          const SizedBox(height: 8),
+          Text("Ilova va Telegram bot (/login) uchun bitta parol. O‘zgartirmaslik uchun bo‘sh qoldiring.",
+              style: TextStyle(color: c.muted, fontSize: 13)),
+        ]),
+      ],
     );
   }
 }

@@ -60,3 +60,36 @@ jobs:
           name: "Maktab qo'ng'irog'i v1.0.${{ github.run_number }}"
           body: "Telefonda shu sahifadan **maktab-qongiroq.apk** ni yuklab olib o'rnating."
           files: maktab-qongiroq.apk
+
+  screens:
+    # Ekran rasmlari (dizaynni tekshirish uchun) - APK yig'ilishiga ta'sir qilmaydi
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Ekranlarni chizish
+        run: |
+          PREP_ONLY=1 bash build_apk.sh
+          cd maktab_qongiroq
+          flutter test --update-goldens test/screens_test.dart 2>&1 | tee ../test.log || true
+
+      - name: screens tarmog'iga yozish
+        run: |
+          mkdir -p /tmp/sc
+          cp maktab_qongiroq/test/screens/*.png /tmp/sc/ 2>/dev/null || true
+          cp test.log /tmp/sc/test.log
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan screens
+          git rm -rf -q .
+          cp /tmp/sc/* .
+          git add -f *.png test.log 2>/dev/null || git add -f test.log
+          git commit -q -m "ekranlar ${{ github.run_number }}"
+          git push -f origin screens
+

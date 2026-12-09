@@ -1,0 +1,281 @@
+// "Internet va Telegram": maktab Wi-Fi'si, internetdan vaqt (NTP), Telegram bot
+
+import 'package:flutter/material.dart';
+
+import 'ble.dart';
+import 'models.dart';
+import 'settings_tab.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+class InternetPage extends StatefulWidget {
+  const InternetPage({super.key});
+
+  @override
+  State<InternetPage> createState() => _InternetPageState();
+}
+
+class _InternetPageState extends State<InternetPage> {
+  late bool _won = bv(ble.cfg, 'won');
+  late bool _ntp = ble.cfg.containsKey('ntp') ? bv(ble.cfg, 'ntp') : true;
+  late bool _tgon = bv(ble.cfg, 'tgon');
+  late int _tz = _initTz();
+  late final TextEditingController _ssid = TextEditingController(text: sv(ble.cfg, 'wssid'));
+  final _wpass = TextEditingController();
+  final _token = TextEditingController();
+  bool _showPass = false;
+  bool _saving = false;
+
+  int _initTz() {
+    final z = iv(ble.cfg, 'tz', 5);
+    return z < -12 ? -12 : (z > 14 ? 14 : z);
+  }
+
+  @override
+  void dispose() {
+    _ssid.dispose();
+    _wpass.dispose();
+    _token.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_won && _ssid.text.trim().isEmpty) {
+      snack(context, 'Wi-Fi tarmog‘i nomini kiriting');
+      return;
+    }
+    if (_tgon && !bv(ble.cfg, 'tgset') && _token.text.trim().isEmpty) {
+      snack(context, 'Telegram bot tokenini kiriting');
+      return;
+    }
+    if (_tgon && !_won) {
+      final ok = await confirm(context, 'Wi-Fi o‘chiq',
+          "Telegram bot ishlashi uchun qurilma Wi-Fi orqali internetga ulanishi kerak. Baribir saqlaysizmi?",
+          ok: 'Saqlash');
+      if (!ok) return;
+    }
+    final old = ble.cfg;
+    final v = <String, dynamic>{'ntp': _ntp, 'tz': _tz, 'tgon': _tgon};
+    // Wi-Fi faqat o'zgargan bo'lsa yuboriladi (aks holda qurilma qayta ulanadi)
+    if (_won != bv(old, 'won')) v['won'] = _won;
+    if (_ssid.text.trim() != sv(old, 'wssid')) v['wssid'] = _ssid.text.trim();
+    if (_wpass.text.isNotEmpty) v['wpass'] = _wpass.text;
+    if (_token.text.trim().isNotEmpty) v['tgtok'] = _token.text.trim();
+    if (!mounted) return;
+    setState(() => _saving = true);
+    final ok = await saveCfg(context, v);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (ok) {
+      _wpass.clear();
+      _token.clear();
+    }
+  }
+
+  Future<void> _clearToken() async {
+    final ok = await confirm(context, 'Tokenni o‘chirish', 'Bot o‘chiriladi va token qurilmadan o‘chiriladi.',
+        ok: "O‘chirish", danger: true);
+    if (!ok || !mounted) return;
+    await saveCfg(context, {'tgtok': '', 'tgon': false});
+    if (mounted) setState(() => _tgon = false);
+  }
+
+  Future<void> _clearWifiPass() async {
+    await saveCfg(context, {'wpass': ''});
+  }
+
+  Future<void> _delAdmin(int id, String name) async {
+    final ok = await confirm(context, 'Ruxsatni olish', '«$name» endi botni boshqara olmaydi.',
+        ok: 'Olib tashlash', danger: true);
+    if (!ok) return;
+    final e = await ble.run({'c': 'tgdel', 'id': id});
+    await ble.request({'c': 'cfg'});
+    if (mounted) snack(context, e ?? 'Olib tashlandi');
+  }
+
+  (String, Color) _wifiStatus(Map s, C c) {
+    switch (iv(s, 'wifi')) {
+      case 1:
+        return ('Ulanmoqda...', c.warn);
+      case 2:
+        return ('Ulangan · ${sv(s, 'ip')} · ${iv(s, 'rssi')} dBm', c.ok);
+      case 3:
+        return ('Tarmoq topilmadi', c.danger);
+      case 4:
+        return ('Ulanib bo‘lmadi (parol xato?)', c.danger);
+      default:
+        return ("O‘chiq", c.muted);
+    }
+  }
+
+  (String, Color) _tgStatus(Map s, C c) {
+    switch (iv(s, 'tg')) {
+      case 1:
+        return (iv(s, 'wifi') == 2 ? 'Telegram’ga ulanmoqda...' : 'Wi-Fi kutilmoqda', c.warn);
+      case 2:
+        return (bv(s, 'tgx') ? 'Ishlayapti (sertifikat tekshiruvisiz)' : 'Ishlayapti', c.ok);
+      case 3:
+        return ("Token noto‘g‘ri", c.danger);
+      case 4:
+        return ('Konflikt: token boshqa joyda ishlatilyapti', c.danger);
+      default:
+        return ("O‘chiq", c.muted);
+    }
+  }
+
+  Widget _statusLine(String label, (String, Color) st) {
+    final c = C.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(children: [
+        Text(label, style: TextStyle(color: c.muted, fontSize: 14)),
+        const Spacer(),
+        Container(width: 7, height: 7, decoration: BoxDecoration(color: st.$2, shape: BoxShape.circle)),
+        const SizedBox(width: 7),
+        Flexible(child: Text(st.$1, textAlign: TextAlign.right, style: const TextStyle(fontSize: 14))),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: ble,
+      builder: (context, _) {
+        final c = C.of(context);
+        final s = ble.status;
+        final cfg = ble.cfg;
+        final admins = ((cfg['adm'] as List?) ?? []).whereType<Map>().toList();
+
+        return SubPage(
+          title: 'Internet',
+          bottom: DarkButton('Saqlash', busy: _saving, onTap: _save),
+          children: [
+            // ---------- Wi-Fi ----------
+            const GroupTitle('Maktab Wi-Fi tarmog‘i'),
+            Group(children: [
+              ItemRow('Wi-Fi ga ulanish',
+                  hint: 'bot va internetdan vaqt uchun',
+                  trailing: Switch(value: _won, onChanged: (v) => setState(() => _won = v))),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  TextField(
+                    controller: _ssid,
+                    maxLength: 32,
+                    decoration: const InputDecoration(hintText: 'Tarmoq nomi (SSID)', counterText: ''),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _wpass,
+                    obscureText: !_showPass,
+                    maxLength: 64,
+                    decoration: InputDecoration(
+                      hintText: bv(cfg, 'wpset') ? 'Parol saqlangan (o‘zgartirish uchun yozing)' : 'Wi-Fi paroli',
+                      counterText: '',
+                      suffixIcon: IconButton(
+                        icon: Icon(_showPass ? Icons.visibility_off : Icons.visibility, color: c.muted),
+                        onPressed: () => setState(() => _showPass = !_showPass),
+                      ),
+                    ),
+                  ),
+                  if (bv(cfg, 'wpset'))
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: _clearWifiPass,
+                        child: Text('Parolsiz (ochiq) tarmoq', style: TextStyle(color: c.muted, decoration: TextDecoration.underline)),
+                      ),
+                    ),
+                  const SizedBox(height: 4),
+                  Text('Faqat 2.4 GHz tarmoqlar ishlaydi.', style: TextStyle(color: c.muted, fontSize: 13)),
+                ]),
+              ),
+              _statusLine('Holat', _wifiStatus(s, c)),
+            ]),
+
+            // ---------- NTP ----------
+            const GroupTitle('Internetdan vaqt'),
+            Group(children: [
+              ItemRow("Soatni avtomatik to‘g‘rilash",
+                  hint: bv(s, 'ntp') ? 'oxirgi tekshiruv: ${fmtLeft(iv(s, 'ntpa'))} oldin' : 'Wi-Fi ulangach tekshiriladi',
+                  trailing: Switch(value: _ntp, onChanged: (v) => setState(() => _ntp = v))),
+              ItemRow('Vaqt mintaqasi',
+                  hint: _tz == 5 ? 'Toshkent' : null,
+                  trailing: MiniStepper(value: _tz, min: -12, max: 14, unit: 'UTC', onChanged: (v) => setState(() => _tz = v))),
+            ]),
+
+            // ---------- Telegram ----------
+            const GroupTitle('Telegram bot'),
+            Group(children: [
+              ItemRow('Bot orqali boshqarish',
+                  hint: 'masofadan: zvonok, musiqa, ta’til',
+                  trailing: Switch(value: _tgon, onChanged: (v) => setState(() => _tgon = v))),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  TextField(
+                    controller: _token,
+                    decoration: InputDecoration(
+                      hintText: bv(cfg, 'tgset') ? 'Saqlangan: ${sv(cfg, 'tgtok')}' : 'Bot tokeni (123456789:AAH...)',
+                    ),
+                  ),
+                  if (bv(cfg, 'tgset'))
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: _clearToken,
+                        child: Text("Tokenni o‘chirish", style: TextStyle(color: c.danger, decoration: TextDecoration.underline)),
+                      ),
+                    ),
+                ]),
+              ),
+              _statusLine('Holat', _tgStatus(s, c)),
+            ]),
+
+            const GroupTitle('Botni boshqara oladiganlar'),
+            Group(children: [
+              if (admins.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Text("Hali hech kim yo‘q. Botga /login PAROL deb yozing.",
+                      style: TextStyle(color: c.muted, fontSize: 14)),
+                ),
+              for (final a in admins)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(children: [
+                    const IconTile(Icons.person_outline, size: 34),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(sv(a, 'n'), style: const TextStyle(fontWeight: FontWeight.w500)),
+                        Text('ID ${sv(a, 'id')}', style: TextStyle(color: c.muted, fontSize: 13)),
+                      ]),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.delete_outline, color: c.danger),
+                      onPressed: () => _delAdmin(iv(a, 'id'), sv(a, 'n')),
+                    ),
+                  ]),
+                ),
+            ]),
+            const SizedBox(height: 10),
+            Text('${admins.length} / 5 kishi', textAlign: TextAlign.center, style: TextStyle(color: c.muted, fontSize: 13)),
+
+            const GroupTitle('Qanday ulash'),
+            Group(padding: const EdgeInsets.all(16), divided: false, children: [
+              Text(
+                "1. Telegramda @BotFather ga /newbot yozing va bot yarating.\n"
+                "2. U bergan tokenni yuqoriga kiriting, «Bot orqali boshqarish»ni yoqing va saqlang.\n"
+                "3. Botingizga /login PAROL yozing (qurilma paroli).\n"
+                "4. Pastdagi tugmalar: Zvonok, Holat, Jadval, Musiqa, To‘xtatish, Ta’til.",
+                style: TextStyle(color: c.muted, fontSize: 14, height: 1.5),
+              ),
+            ]),
+          ],
+        );
+      },
+    );
+  }
+}

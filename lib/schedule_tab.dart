@@ -4,31 +4,30 @@ import 'package:flutter/material.dart';
 
 import 'ble.dart';
 import 'models.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 class ScheduleTab extends StatelessWidget {
   const ScheduleTab({super.key});
 
-  Future<void> _menu(BuildContext context, String v) async {
-    if (v == 'refresh') {
-      await ble.request({'c': 'sched'});
-    } else if (v == 'seed') {
-      final ok = await confirm(context, 'Namunaviy jadval',
-          "Hozirgi jadval o'chirilib, o'rniga 23-maktabning tayyor jadvali (1- va 2-navbat) yoziladi.",
-          ok: 'Tiklash');
-      if (!ok) return;
-      final e = await ble.run({'c': 'seed'});
-      await ble.request({'c': 'sched'});
-      if (context.mounted) snack(context, e ?? 'Namunaviy jadval tiklandi');
-    } else if (v == 'wipe') {
-      final ok = await confirm(context, "Hammasini o'chirish",
-          "Jadvaldagi barcha qo'ng'iroqlar o'chiriladi. Davom etasizmi?",
-          ok: "O'chirish");
-      if (!ok) return;
-      final e = await ble.run({'c': 'wipe'});
-      await ble.request({'c': 'sched'});
-      if (context.mounted) snack(context, e ?? 'Jadval tozalandi');
-    }
+  Future<void> _seed(BuildContext context) async {
+    final ok = await confirm(context, 'Namunaviy jadval',
+        "Hozirgi jadval o‘chirilib, o‘rniga 23-maktabning tayyor jadvali (1- va 2-navbat) yoziladi.",
+        ok: 'Tiklash');
+    if (!ok) return;
+    final e = await ble.run({'c': 'seed'});
+    await ble.request({'c': 'sched'});
+    if (context.mounted) snack(context, e ?? 'Namunaviy jadval tiklandi');
+  }
+
+  Future<void> _wipe(BuildContext context) async {
+    final ok = await confirm(context, "Hammasini o‘chirish",
+        "Jadvaldagi barcha qo‘ng‘iroqlar o‘chiriladi. Davom etasizmi?",
+        ok: "O‘chirish", danger: true);
+    if (!ok) return;
+    final e = await ble.run({'c': 'wipe'});
+    await ble.request({'c': 'sched'});
+    if (context.mounted) snack(context, e ?? 'Jadval tozalandi');
   }
 
   void _open(BuildContext context, Bell? b) {
@@ -39,7 +38,6 @@ class ScheduleTab extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
       builder: (_) => BellEditor(bell: b?.copy() ?? Bell()),
     );
   }
@@ -49,112 +47,113 @@ class ScheduleTab extends StatelessWidget {
     return ListenableBuilder(
       listenable: ble,
       builder: (context, _) {
-        final t = Theme.of(context);
-        final cs = t.colorScheme;
+        final c = C.of(context);
         final list = [...ble.bells]..sort((a, b) => a.startMin.compareTo(b.startMin));
 
-        Widget cell(Widget child, {VoidCallback? onTap}) {
-          final c = SizedBox(height: 52, child: Center(child: child));
-          return onTap == null ? c : TableRowInkWell(onTap: onTap, child: c);
-        }
+        Widget cell(Widget child, VoidCallback onTap) => TableRowInkWell(
+              onTap: onTap,
+              child: SizedBox(height: 56, child: Center(child: child)),
+            );
+        Widget head(Widget child) => SizedBox(height: 40, child: Center(child: child));
+        final hs = TextStyle(color: c.muted, fontSize: 12.5, fontWeight: FontWeight.w500);
 
         final table = Table(
-          border: TableBorder.all(color: cs.outlineVariant),
+          border: TableBorder(horizontalInside: BorderSide(color: c.line)),
           defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-          columnWidths: const {0: FixedColumnWidth(132), 1: FixedColumnWidth(34)},
-          defaultColumnWidth: const FixedColumnWidth(36),
+          columnWidths: const {0: FixedColumnWidth(128), 1: FixedColumnWidth(36)},
+          defaultColumnWidth: const FixedColumnWidth(38),
           children: [
-            TableRow(
-              decoration: BoxDecoration(color: cs.surfaceContainerHighest),
-              children: [
-                cell(Text('Vaqt / nomi', style: t.textTheme.labelMedium)),
-                cell(Icon(Icons.music_note, size: 16, color: cs.primary)),
-                for (final dw in kColDow) cell(Text(kDowShort[dw], style: t.textTheme.labelMedium)),
-              ],
-            ),
+            TableRow(children: [
+              head(Align(alignment: Alignment.centerLeft, child: Text('Vaqt', style: hs))),
+              head(Icon(Icons.music_note, size: 16, color: c.muted)),
+              for (final dw in kColDow) head(Text(kDowShort[dw], style: hs)),
+            ]),
             for (final b in list)
               TableRow(children: [
                 cell(
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(b.timeText, style: const TextStyle(fontWeight: FontWeight.w700)),
-                        Text(
-                          b.isBreak ? b.title : '${b.title} (oddiy)',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: t.textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(b.timeText, style: disp(13.5, color: c.ink)),
+                      const SizedBox(height: 2),
+                      Text(
+                        b.isBreak ? b.title : '${b.title} · oddiy',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: c.muted, fontSize: 12.5),
+                      ),
+                    ]),
                   ),
-                  onTap: () => _open(context, b),
+                  () => _open(context, b),
                 ),
                 cell(
                   (b.isBreak && b.m)
-                      ? Text(b.t == 0 ? '♫R' : '♫${b.t}', style: TextStyle(color: cs.tertiary, fontSize: 12))
-                      : Text('·', style: TextStyle(color: cs.outline)),
-                  onTap: () => _open(context, b),
+                      ? Text(b.t == 0 ? '♫' : '♫${b.t}', style: TextStyle(color: c.cold, fontSize: 13))
+                      : Text('·', style: TextStyle(color: c.line, fontSize: 18)),
+                  () => _open(context, b),
                 ),
                 for (final dw in kColDow)
                   cell(
                     (b.d & (1 << dw)) != 0
-                        ? Icon(Icons.check, size: 20, color: cs.primary)
-                        : Text('·', style: TextStyle(color: cs.outline)),
-                    onTap: () => _open(context, b),
+                        ? Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(color: c.coldBg, shape: BoxShape.circle),
+                            child: Icon(Icons.check_rounded, size: 16, color: c.cold),
+                          )
+                        : Text('·', style: TextStyle(color: c.line, fontSize: 18)),
+                    () => _open(context, b),
                   ),
               ]),
           ],
         );
 
-        return Scaffold(
-          body: Column(children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
-              child: Row(children: [
-                Expanded(
-                  child: Text("Qo'ng'iroqlar jadvali · ${list.length}/${ble.maxBells}",
-                      style: t.textTheme.titleMedium),
+        return SafeArea(
+          bottom: false,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+            children: [
+              const PageHeader('Jadval'),
+              Text(
+                "Qo‘ng‘iroqlar belgilangan vaqtda o‘zi chalinadi. Tanaffusda boshida va oxirida zvonok, o‘rtasida musiqa.",
+                style: TextStyle(color: c.muted, fontSize: 15),
+              ),
+              const SizedBox(height: 16),
+              if (list.isEmpty)
+                const EmptyCard(
+                  icon: Icons.schedule,
+                  title: 'Jadval bo‘sh',
+                  text: "Pastdagi tugma bilan qo‘ng‘iroq qo‘shing yoki namunaviy jadvalni tiklang.",
+                )
+              else
+                Group(
+                  padding: const EdgeInsets.fromLTRB(14, 2, 6, 2),
+                  divided: false,
+                  children: [SingleChildScrollView(scrollDirection: Axis.horizontal, child: table)],
                 ),
-                PopupMenuButton<String>(
-                  onSelected: (v) => _menu(context, v),
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'refresh', child: Text('Yangilash')),
-                    PopupMenuItem(value: 'seed', child: Text('Namunaviy jadvalni tiklash')),
-                    PopupMenuItem(value: 'wipe', child: Text("Hammasini o'chirish")),
-                  ],
+              const SizedBox(height: 14),
+              DashedAddButton("Qo‘ng‘iroq qo‘shish",
+                  onTap: list.length >= ble.maxBells ? null : () => _open(context, null)),
+              const SizedBox(height: 6),
+              Text(
+                '${list.length} / ${ble.maxBells} yozuv · qatorni bosib tahrirlang',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.muted, fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                TextButton(
+                  onPressed: () => _seed(context),
+                  child: Text('Namunaviy jadval', style: TextStyle(color: c.muted, decoration: TextDecoration.underline)),
+                ),
+                Text('·', style: TextStyle(color: c.muted)),
+                TextButton(
+                  onPressed: list.isEmpty ? null : () => _wipe(context),
+                  child: Text("Hammasini o‘chirish",
+                      style: TextStyle(color: list.isEmpty ? c.line : c.danger, decoration: TextDecoration.underline)),
                 ),
               ]),
-            ),
-            Expanded(
-              child: list.isEmpty
-                  ? const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text(
-                          "Hozircha yozuv yo'q.\n«Qo'shish» tugmasini bosing yoki yuqoridagi menyudan namunaviy jadvalni tiklang.",
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    )
-                  : SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        SingleChildScrollView(scrollDirection: Axis.horizontal, child: table),
-                        const SizedBox(height: 8),
-                        Text('Qatorni bosib tahrirlang. ♫R — tasodifiy musiqa, ♫3 — 3-trek.',
-                            style: t.textTheme.bodySmall),
-                      ]),
-                    ),
-            ),
-          ]),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: () => _open(context, null),
-            icon: const Icon(Icons.add),
-            label: const Text("Qo'shish"),
+            ],
           ),
         );
       },
@@ -163,7 +162,7 @@ class ScheduleTab extends StatelessWidget {
 }
 
 // ================================================================
-//  Bitta yozuvni qo'shish / tahrirlash
+//  Bitta yozuvni qo'shish / tahrirlash (pastdan chiqadigan oyna)
 // ================================================================
 class BellEditor extends StatefulWidget {
   final Bell bell;
@@ -178,14 +177,7 @@ class _BellEditorState extends State<BellEditor> {
   late final TextEditingController _lbl = TextEditingController(text: widget.bell.l);
   bool _saving = false;
 
-  static const _suggest = [
-    '1-tanaffus',
-    '2-tanaffus',
-    'Katta tanaffus',
-    'Tushlik',
-    'Dars boshi',
-    'Darslar tugadi',
-  ];
+  static const _suggest = ['1-tanaffus', '2-tanaffus', 'Katta tanaffus', 'Tushlik', 'Dars boshi', 'Darslar tugadi'];
 
   @override
   void dispose() {
@@ -198,7 +190,7 @@ class _BellEditorState extends State<BellEditor> {
     final r = await showTimePicker(
       context: context,
       initialTime: init,
-      helpText: start ? (b.isBreak ? 'Tanaffus boshlanishi' : "Qo'ng'iroq vaqti") : 'Tanaffus tugashi',
+      helpText: start ? (b.isBreak ? 'Tanaffus boshlanishi' : "Qo‘ng‘iroq vaqti") : 'Tanaffus tugashi',
       builder: (ctx, child) => MediaQuery(
         data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: true),
         child: child!,
@@ -210,7 +202,6 @@ class _BellEditorState extends State<BellEditor> {
         final dur = b.endMin - b.startMin;
         b.sh = r.hour;
         b.sm = r.minute;
-        // tugash vaqtini avtomatik siljitamiz (tanaffus uzunligi saqlanadi)
         final e = b.startMin + (dur > 0 ? dur : 5);
         if (e < 24 * 60) {
           b.eh = e ~/ 60;
@@ -230,7 +221,7 @@ class _BellEditorState extends State<BellEditor> {
       return;
     }
     if (b.isBreak && b.endMin <= b.startMin) {
-      snack(context, "Tugash vaqti boshlanishdan keyin bo'lishi kerak");
+      snack(context, "Tugash vaqti boshlanishdan keyin bo‘lishi kerak");
       return;
     }
     setState(() => _saving = true);
@@ -246,7 +237,8 @@ class _BellEditorState extends State<BellEditor> {
   }
 
   Future<void> _delete() async {
-    final ok = await confirm(context, "O'chirish", "«${b.title}» (${b.timeText}) o'chirilsinmi?", ok: "O'chirish");
+    final ok = await confirm(context, "O‘chirish", "«${b.title}» (${b.timeText}) o‘chirilsinmi?",
+        ok: "O‘chirish", danger: true);
     if (!ok) return;
     setState(() => _saving = true);
     final e = await ble.run({'c': 'delbrk', 'i': b.i});
@@ -260,127 +252,136 @@ class _BellEditorState extends State<BellEditor> {
     Navigator.pop(context);
   }
 
-  Widget _timeTile(String label, String value, VoidCallback onTap) {
-    final t = Theme.of(context);
+  Widget _timeBox(String label, String value, VoidCallback onTap) {
+    final c = C.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: TextStyle(color: c.muted, fontSize: 14)),
+      const SizedBox(height: 6),
+      InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          height: 64,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: c.paper,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: c.line),
+          ),
+          child: Text(value, style: disp(30, color: c.ink)),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _chip(String t, bool on, VoidCallback onTap, {double? size}) {
+    final c = C.of(context);
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: InputDecorator(
-        decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
-        child: Text(value, style: t.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        width: size,
+        height: size ?? 36,
+        padding: size == null ? const EdgeInsets.symmetric(horizontal: 12) : null,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: on ? c.coldBg : Colors.transparent,
+          shape: size != null ? BoxShape.circle : BoxShape.rectangle,
+          borderRadius: size != null ? null : BorderRadius.circular(18),
+          border: Border.all(color: on ? c.cold : c.line),
+        ),
+        child: Text(t, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: on ? c.cold : c.ink)),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context);
+    final c = C.of(context);
     final editing = b.i >= 0;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.paddingOf(context).bottom),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(editing ? 'Tahrirlash' : "Yangi qo'ng'iroq", style: t.textTheme.titleLarge),
-          const SizedBox(height: 12),
-          SegmentedButton<int>(
-            segments: const [
-              ButtonSegment(value: 0, label: Text('Tanaffus'), icon: Icon(Icons.free_breakfast)),
-              ButtonSegment(value: 1, label: Text("Oddiy qo'ng'iroq"), icon: Icon(Icons.notifications)),
+          Text(editing ? 'Tahrirlash' : "Yangi qo‘ng‘iroq", style: disp(19)),
+          const SizedBox(height: 14),
+          Seg<int>(
+            options: const [
+              (0, 'Tanaffus', Icons.free_breakfast_outlined),
+              (1, "Oddiy qo‘ng‘iroq", Icons.notifications_none),
             ],
-            selected: {b.k},
-            onSelectionChanged: (v) => setState(() => b.k = v.first),
+            value: b.k,
+            onChanged: (v) => setState(() => b.k = v),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Text(
             b.isBreak
-                ? "Tanaffus: boshida zvonok → musiqa → oxirida zvonok. Usilitel oldindan yoqiladi."
-                : "Oddiy qo'ng'iroq: faqat bir marta zvonok chalinadi (masalan dars boshi).",
-            style: t.textTheme.bodySmall,
+                ? 'Boshida zvonok → musiqa → oxirida zvonok. Usilitel oldindan yoqiladi.'
+                : "Faqat bir marta zvonok chalinadi (masalan dars boshi).",
+            style: TextStyle(color: c.muted, fontSize: 13),
           ),
           const SizedBox(height: 14),
+          Text('Nomi', style: TextStyle(color: c.muted, fontSize: 14)),
+          const SizedBox(height: 6),
           TextField(
             controller: _lbl,
             maxLength: 19,
-            decoration: const InputDecoration(labelText: 'Nomi', border: OutlineInputBorder()),
+            decoration: const InputDecoration(hintText: 'Masalan: Katta tanaffus', counterText: ''),
           ),
-          Wrap(spacing: 6, runSpacing: 0, children: [
-            for (final s in _suggest)
-              ActionChip(
-                label: Text(s),
-                onPressed: () => setState(() => _lbl.text = s),
-              ),
+          const SizedBox(height: 8),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final s in _suggest) _chip(s, _lbl.text == s, () => setState(() => _lbl.text = s)),
           ]),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           Row(children: [
-            Expanded(
-              child: _timeTile(b.isBreak ? 'Boshlanishi' : 'Vaqti', hhmm(b.sh, b.sm), () => _pick(true)),
-            ),
+            Expanded(child: _timeBox(b.isBreak ? 'Boshlanishi' : 'Vaqti', hhmm(b.sh, b.sm), () => _pick(true))),
             if (b.isBreak) ...[
               const SizedBox(width: 10),
-              Expanded(child: _timeTile('Tugashi', hhmm(b.eh, b.em), () => _pick(false))),
+              Expanded(child: _timeBox('Tugashi', hhmm(b.eh, b.em), () => _pick(false))),
             ],
           ]),
           if (b.isBreak && b.endMin > b.startMin)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Text('Uzunligi: ${b.endMin - b.startMin} daqiqa', style: t.textTheme.bodySmall),
+              child: Text('Uzunligi: ${b.endMin - b.startMin} daqiqa', style: TextStyle(color: c.muted, fontSize: 13)),
             ),
           if (b.isBreak) ...[
-            const SizedBox(height: 8),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Tanaffusda musiqa chalinsin'),
-              value: b.m,
-              onChanged: (v) => setState(() => b.m = v),
-            ),
-            if (b.m)
-              DropdownButton<int>(
-                isExpanded: true,
-                value: b.t,
-                items: [
-                  for (int n = 0; n <= 30; n++)
-                    DropdownMenuItem(value: n, child: Text(ble.trackLabel(n), overflow: TextOverflow.ellipsis)),
-                ],
-                onChanged: (v) => setState(() => b.t = v ?? 0),
-              ),
+            const SizedBox(height: 12),
+            Row(children: [
+              const Expanded(child: Text('Tanaffusda musiqa chalinsin', style: TextStyle(fontSize: 16))),
+              Switch(value: b.m, onChanged: (v) => setState(() => b.m = v)),
+            ]),
+            if (b.m) ...[
+              const SizedBox(height: 4),
+              TrackPicker(value: b.t, onChanged: (v) => setState(() => b.t = v)),
+            ],
           ],
-          const SizedBox(height: 12),
-          Text('Kunlar', style: t.textTheme.titleSmall),
-          const SizedBox(height: 6),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final dw in kColDow)
-              FilterChip(
-                label: Text(kDowShort[dw]),
-                selected: (b.d & (1 << dw)) != 0,
-                onSelected: (v) => setState(() => b.d = v ? (b.d | (1 << dw)) : (b.d & ~(1 << dw))),
-              ),
-          ]),
-          const SizedBox(height: 4),
-          Wrap(spacing: 4, children: [
-            TextButton(onPressed: () => setState(() => b.d = kDaysSchool), child: const Text("O'quv kunlari (Du–Sh)")),
-            TextButton(onPressed: () => setState(() => b.d = kDaysWork), child: const Text('Du–Ju')),
-            TextButton(onPressed: () => setState(() => b.d = kDaysAll), child: const Text('Har kuni')),
-          ]),
           const SizedBox(height: 16),
+          Text('Kunlar', style: TextStyle(color: c.muted, fontSize: 14)),
+          const SizedBox(height: 8),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            for (final dw in kColDow)
+              _chip(kDowShort[dw], (b.d & (1 << dw)) != 0,
+                  () => setState(() => b.d = (b.d & (1 << dw)) != 0 ? (b.d & ~(1 << dw)) : (b.d | (1 << dw))),
+                  size: 40),
+          ]),
+          const SizedBox(height: 10),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            _chip("O‘quv kunlari", b.d == kDaysSchool, () => setState(() => b.d = kDaysSchool)),
+            _chip('Du–Ju', b.d == kDaysWork, () => setState(() => b.d = kDaysWork)),
+            _chip('Har kuni', b.d == kDaysAll, () => setState(() => b.d = kDaysAll)),
+          ]),
+          const SizedBox(height: 20),
           Row(children: [
             if (editing) ...[
-              OutlinedButton.icon(
+              TextButton(
                 onPressed: _saving ? null : _delete,
-                icon: const Icon(Icons.delete_outline),
-                label: const Text("O'chirish"),
+                child: Text("O‘chirish", style: TextStyle(color: c.danger)),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 6),
             ],
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: _saving ? null : _save,
-                icon: _saving
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.save),
-                label: Text(editing ? 'Saqlash' : "Qo'shish"),
-              ),
-            ),
+            Expanded(child: DarkButton(editing ? 'Saqlash' : "Qo‘shish", busy: _saving, onTap: _save)),
           ]),
         ]),
       ),

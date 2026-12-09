@@ -1,16 +1,15 @@
-// Asosiy ekran: pastki menyu bilan 4 ta bo'lim
+// Asosiy oyna: pastki menyu (Uy · Jadval · Sozlamalar)
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
 import 'ble.dart';
-import 'internet_tab.dart';
+import 'home_tab.dart';
 import 'scan_page.dart';
 import 'schedule_tab.dart';
 import 'settings_tab.dart';
-import 'status_tab.dart';
-import 'widgets.dart';
+import 'theme.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -51,56 +50,59 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _menu(String v) async {
-    if (v == 'refresh') {
-      await ble.refreshAll();
-      if (mounted) snack(context, 'Yangilandi');
-    } else if (v == 'reboot') {
-      final ok = await confirm(context, 'Qayta ishga tushirish',
-          "Qurilma qayta yuklanadi va aloqa uziladi. 10–15 soniyadan keyin qayta ulaning.");
-      if (ok) await ble.send({'c': 'reboot'});
-    } else if (v == 'disconnect') {
-      await ble.disconnect();
-    }
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: IndexedStack(
+        index: _tab,
+        children: const [HomeTab(), ScheduleTab(), SettingsTab()],
+      ),
+      bottomNavigationBar: BottomTabs(index: _tab, onTap: (i) => setState(() => _tab = i)),
+    );
   }
+}
+
+class BottomTabs extends StatelessWidget {
+  final int index;
+  final ValueChanged<int> onTap;
+  const BottomTabs({super.key, required this.index, required this.onTap});
+
+  static const _items = [
+    (Icons.home_outlined, 'Uy'),
+    (Icons.schedule, 'Jadval'),
+    (Icons.tune, 'Sozlamalar'),
+  ];
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: ble,
-      builder: (context, _) => Scaffold(
-        appBar: AppBar(
-          title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(ble.deviceName.isEmpty ? 'Maktab qo‘ng‘irog‘i' : ble.deviceName),
-            if (ble.fw.isNotEmpty)
-              Text('Dastur: ${ble.fw}', style: Theme.of(context).textTheme.bodySmall),
-          ]),
-          actions: [
-            PopupMenuButton<String>(
-              onSelected: _menu,
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'refresh', child: Text('Yangilash')),
-                PopupMenuItem(value: 'reboot', child: Text('Qurilmani qayta yoqish')),
-                PopupMenuItem(value: 'disconnect', child: Text('Uzish')),
-              ],
+    final c = C.of(context);
+    return Container(
+      decoration: BoxDecoration(color: c.surface, border: Border(top: BorderSide(color: c.line))),
+      padding: EdgeInsets.fromLTRB(8, 6, 8, 8 + MediaQuery.paddingOf(context).bottom),
+      child: Row(children: [
+        for (int i = 0; i < _items.length; i++)
+          Expanded(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => onTap(i),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(_items[i].$1, size: 25, color: i == index ? c.hot : c.muted),
+                  const SizedBox(height: 3),
+                  Text(
+                    _items[i].$2,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: i == index ? c.ink : c.muted,
+                    ),
+                  ),
+                ]),
+              ),
             ),
-          ],
-        ),
-        body: IndexedStack(
-          index: _tab,
-          children: const [StatusTab(), ScheduleTab(), SettingsTab(), InternetTab()],
-        ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _tab,
-          onDestinationSelected: (i) => setState(() => _tab = i),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Holat'),
-            NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Jadval'),
-            NavigationDestination(icon: Icon(Icons.tune_outlined), selectedIcon: Icon(Icons.tune), label: 'Sozlamalar'),
-            NavigationDestination(icon: Icon(Icons.wifi_outlined), selectedIcon: Icon(Icons.wifi), label: 'Internet'),
-          ],
-        ),
-      ),
+          ),
+      ]),
     );
   }
 }
