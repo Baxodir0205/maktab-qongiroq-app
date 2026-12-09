@@ -57,56 +57,75 @@ class ScheduleTab extends StatelessWidget {
         Widget head(Widget child) => SizedBox(height: 40, child: Center(child: child));
         final hs = TextStyle(color: c.muted, fontSize: 12.5, fontWeight: FontWeight.w500);
 
-        final table = Table(
-          border: TableBorder(horizontalInside: BorderSide(color: c.line)),
-          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-          columnWidths: const {0: FixedColumnWidth(128), 1: FixedColumnWidth(36)},
-          defaultColumnWidth: const FixedColumnWidth(38),
-          children: [
-            TableRow(children: [
-              head(Align(alignment: Alignment.centerLeft, child: Text('Vaqt', style: hs))),
-              head(Icon(Icons.music_note, size: 16, color: c.muted)),
-              for (final dw in kColDow) head(Text(kDowShort[dw], style: hs)),
-            ]),
-            for (final b in list)
+        // Jadval ekran eniga sig'adi: kun ustunlari kenglikka qarab hisoblanadi
+        Widget buildTable(double w) {
+          final raw = (w - 24 - 96) / 7;
+          final dayW = raw < 24 ? 24.0 : (raw > 34 ? 34.0 : raw);
+          final dot = dayW - 6 < 24 ? dayW - 6 : 24.0;
+          return Table(
+            border: TableBorder(horizontalInside: BorderSide(color: c.line)),
+            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+            columnWidths: const {0: FlexColumnWidth(), 1: FixedColumnWidth(24)},
+            defaultColumnWidth: FixedColumnWidth(dayW),
+            children: [
               TableRow(children: [
-                cell(
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(b.timeText, style: disp(13.5, color: c.ink)),
-                      const SizedBox(height: 2),
-                      Text(
-                        b.isBreak ? b.title : '${b.title} · oddiy',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: c.muted, fontSize: 12.5),
-                      ),
-                    ]),
-                  ),
-                  () => _open(context, b),
-                ),
-                cell(
-                  (b.isBreak && b.m)
-                      ? Text(b.t == 0 ? '♫' : '♫${b.t}', style: TextStyle(color: c.cold, fontSize: 13))
-                      : Text('·', style: TextStyle(color: c.line, fontSize: 18)),
-                  () => _open(context, b),
-                ),
-                for (final dw in kColDow)
+                head(Align(alignment: Alignment.centerLeft, child: Text('Vaqt', style: hs))),
+                head(Icon(Icons.music_note, size: 15, color: c.muted)),
+                for (final dw in kColDow) head(Text(kDowShort[dw], style: hs)),
+              ]),
+              for (final b in list)
+                TableRow(children: [
                   cell(
-                    (b.d & (1 << dw)) != 0
-                        ? Container(
-                            width: 24,
-                            height: 24,
-                            decoration: BoxDecoration(color: c.coldBg, shape: BoxShape.circle),
-                            child: Icon(Icons.check_rounded, size: 16, color: c.cold),
-                          )
-                        : Text('·', style: TextStyle(color: c.line, fontSize: 18)),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(b.timeText,
+                                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink)),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            b.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: c.muted, fontSize: 12.5),
+                          ),
+                        ]),
+                      ),
+                    ),
                     () => _open(context, b),
                   ),
-              ]),
-          ],
-        );
+                  cell(
+                    (b.isBreak && b.m)
+                        ? Column(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Icons.music_note, size: 16, color: c.cold),
+                            if (b.t > 0) Text('${b.t}', style: TextStyle(color: c.cold, fontSize: 10, height: 1)),
+                          ])
+                        : (b.isBreak
+                            ? Text('·', style: TextStyle(color: c.line, fontSize: 18))
+                            : Icon(Icons.notifications_none, size: 15, color: c.muted)),
+                    () => _open(context, b),
+                  ),
+                  for (final dw in kColDow)
+                    cell(
+                      (b.d & (1 << dw)) != 0
+                          ? Container(
+                              width: dot,
+                              height: dot,
+                              decoration: BoxDecoration(color: c.coldBg, shape: BoxShape.circle),
+                              child: Icon(Icons.check_rounded, size: dot * 0.68, color: c.cold),
+                            )
+                          : Text('·', style: TextStyle(color: c.line, fontSize: 18)),
+                      () => _open(context, b),
+                    ),
+                ]),
+            ],
+          );
+        }
 
         return SafeArea(
           bottom: false,
@@ -127,9 +146,9 @@ class ScheduleTab extends StatelessWidget {
                 )
               else
                 Group(
-                  padding: const EdgeInsets.fromLTRB(14, 2, 6, 2),
+                  padding: const EdgeInsets.fromLTRB(12, 2, 8, 2),
                   divided: false,
-                  children: [SingleChildScrollView(scrollDirection: Axis.horizontal, child: table)],
+                  children: [LayoutBuilder(builder: (context, cons) => buildTable(cons.maxWidth))],
                 ),
               const SizedBox(height: 14),
               DashedAddButton("Qo‘ng‘iroq qo‘shish",
@@ -283,14 +302,17 @@ class _BellEditorState extends State<BellEditor> {
         width: size,
         height: size ?? 36,
         padding: size == null ? const EdgeInsets.symmetric(horizontal: 12) : null,
-        alignment: Alignment.center,
+        alignment: size != null ? Alignment.center : null,
         decoration: BoxDecoration(
           color: on ? c.coldBg : Colors.transparent,
           shape: size != null ? BoxShape.circle : BoxShape.rectangle,
           borderRadius: size != null ? null : BorderRadius.circular(18),
           border: Border.all(color: on ? c.cold : c.line),
         ),
-        child: Text(t, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: on ? c.cold : c.ink)),
+        child: Center(
+          widthFactor: 1,
+          child: Text(t, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: on ? c.cold : c.ink)),
+        ),
       ),
     );
   }
@@ -317,7 +339,7 @@ class _BellEditorState extends State<BellEditor> {
           const SizedBox(height: 8),
           Text(
             b.isBreak
-                ? 'Boshida zvonok → musiqa → oxirida zvonok. Usilitel oldindan yoqiladi.'
+                ? 'Boshida zvonok, keyin musiqa, oxirida yana zvonok. Usilitel oldindan yoqiladi.'
                 : "Faqat bir marta zvonok chalinadi (masalan dars boshi).",
             style: TextStyle(color: c.muted, fontSize: 13),
           ),

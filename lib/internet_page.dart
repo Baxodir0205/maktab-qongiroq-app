@@ -98,7 +98,7 @@ class _InternetPageState extends State<InternetPage> {
       case 1:
         return ('Ulanmoqda...', c.warn);
       case 2:
-        return ('Ulangan · ${sv(s, 'ip')} · ${iv(s, 'rssi')} dBm', c.ok);
+        return ('Ulangan · ${sv(s, 'ip')}', c.ok);
       case 3:
         return ('Tarmoq topilmadi', c.danger);
       case 4:
@@ -129,10 +129,14 @@ class _InternetPageState extends State<InternetPage> {
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(children: [
         Text(label, style: TextStyle(color: c.muted, fontSize: 14)),
-        const Spacer(),
-        Container(width: 7, height: 7, decoration: BoxDecoration(color: st.$2, shape: BoxShape.circle)),
-        const SizedBox(width: 7),
-        Flexible(child: Text(st.$1, textAlign: TextAlign.right, style: const TextStyle(fontSize: 14))),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            Container(width: 7, height: 7, decoration: BoxDecoration(color: st.$2, shape: BoxShape.circle)),
+            const SizedBox(width: 7),
+            Flexible(child: Text(st.$1, textAlign: TextAlign.right, style: const TextStyle(fontSize: 14))),
+          ]),
+        ),
       ]),
     );
   }
@@ -171,7 +175,7 @@ class _InternetPageState extends State<InternetPage> {
                     obscureText: !_showPass,
                     maxLength: 64,
                     decoration: InputDecoration(
-                      hintText: bv(cfg, 'wpset') ? 'Parol saqlangan (o‘zgartirish uchun yozing)' : 'Wi-Fi paroli',
+                      hintText: bv(cfg, 'wpset') ? 'Parol saqlangan' : 'Wi-Fi paroli',
                       counterText: '',
                       suffixIcon: IconButton(
                         icon: Icon(_showPass ? Icons.visibility_off : Icons.visibility, color: c.muted),
@@ -184,7 +188,7 @@ class _InternetPageState extends State<InternetPage> {
                       alignment: Alignment.centerLeft,
                       child: TextButton(
                         onPressed: _clearWifiPass,
-                        child: Text('Parolsiz (ochiq) tarmoq', style: TextStyle(color: c.muted, decoration: TextDecoration.underline)),
+                        child: Text('Parolsiz (ochiq) tarmoq', style: TextStyle(color: c.muted, fontSize: 14, decoration: TextDecoration.underline)),
                       ),
                     ),
                   const SizedBox(height: 4),

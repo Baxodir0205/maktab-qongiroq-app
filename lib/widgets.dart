@@ -136,8 +136,13 @@ class PageHeader extends StatelessWidget {
           const SizedBox(width: 6),
         ],
         Expanded(
-          child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: disp(24, color: c.ink)),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(title, maxLines: 1, style: disp(24, color: c.ink)),
+          ),
         ),
+        const SizedBox(width: 10),
         trailing ?? const LinkDot(),
       ]),
     );
