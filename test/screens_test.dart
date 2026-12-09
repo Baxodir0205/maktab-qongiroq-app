@@ -200,6 +200,12 @@ void main() {
     await _shot(t, _app(scanMock(const NeedOnCard(btOn: false, locOn: false, showLoc: true), 'Bluetooth o‘chiq')),
         '15_ulanish_katta_shrift');
   });
+  testWidgets('16 telegram qoshish', (t) async {
+    addTearDown(t.view.reset);
+    ble.status['tgj'] = 241;
+    addTearDown(() => ble.status['tgj'] = 0);
+    await _shot(t, _app(const TelegramPage()), '16_telegram_qoshish');
+  });
   testWidgets('7 uy tungi', (t) async {
     addTearDown(t.view.reset);
     await _shot(t, _app(const HomeTab(), tab: 0, dark: true), '7_uy_tungi');

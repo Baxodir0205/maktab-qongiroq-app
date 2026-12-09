@@ -1,5 +1,6 @@
 // Wi-Fi (va internetdan vaqt) hamda Telegram bot sahifalari
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'ble.dart';
@@ -175,9 +176,11 @@ class _TelegramPageState extends State<TelegramPage> {
   late bool _tgon = bv(ble.cfg, 'tgon');
   final _token = TextEditingController();
   bool _saving = false;
+  Timer? _joinTimer;
 
   @override
   void dispose() {
+    _joinTimer?.cancel();
     _token.dispose();
     super.dispose();
   }
@@ -209,6 +212,27 @@ class _TelegramPageState extends State<TelegramPage> {
     if (!ok || !mounted) return;
     await saveCfg(context, {'tgtok': '', 'tgon': false});
     if (mounted) setState(() => _tgon = false);
+  }
+
+  /// «Foydalanuvchi qo'shish»: 5 daqiqa ichida botga /start yozgan kishi qo'shiladi
+  Future<void> _join(bool on) async {
+    final e = await ble.run({'c': 'tgjoin', 'on': on});
+    if (e != null) {
+      if (mounted) snack(context, e);
+      return;
+    }
+    await ble.request({'c': 'status'});
+    _joinTimer?.cancel();
+    if (!on) return;
+    final before = ((ble.cfg['adm'] as List?) ?? []).length;
+    _joinTimer = Timer.periodic(const Duration(seconds: 2), (t) async {
+      if (!mounted) return t.cancel();
+      await ble.request({'c': 'status'});
+      await ble.request({'c': 'cfg'});
+      final now = ((ble.cfg['adm'] as List?) ?? []).length;
+      if (now > before && mounted) snack(context, 'Yangi foydalanuvchi qo‘shildi');
+      if (now > before || iv(ble.status, 'tgj') <= 0) t.cancel();
+    });
   }
 
   Future<void> _delAdmin(int id, String name) async {
@@ -286,8 +310,7 @@ class _TelegramPageState extends State<TelegramPage> {
               if (admins.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  child: Text("Hali hech kim yo‘q. Botga /login PAROL deb yozing.",
-                      style: TextStyle(color: c.muted, fontSize: 14)),
+                  child: Text("Hali hech kim yo‘q.", style: TextStyle(color: c.muted, fontSize: 14)),
                 ),
               for (final a in admins)
                 Padding(
@@ -309,12 +332,29 @@ class _TelegramPageState extends State<TelegramPage> {
                 ),
             ]),
 
+            const SizedBox(height: 12),
+            if (iv(s, 'tgj') > 0) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: c.coldBg, borderRadius: BorderRadius.circular(16)),
+                child: Text(
+                  'Telegramda botingizni oching va /start yozing.\nQoldi: ${iv(s, 'tgj') ~/ 60}:${two(iv(s, 'tgj') % 60)}',
+                  style: TextStyle(color: c.ink, fontSize: 15, height: 1.4),
+                ),
+              ),
+              const SizedBox(height: 10),
+              OutlineBtn('Bekor qilish', icon: Icons.close, onTap: () => _join(false)),
+            ] else
+              OutlineBtn('Foydalanuvchi qo‘shish', icon: Icons.person_add_alt_1_outlined,
+                  onTap: admins.length >= 5 ? null : () => _join(true)),
+
             const GroupTitle('Qanday ulash'),
             Group(padding: const EdgeInsets.all(16), divided: false, children: [
               Text(
                 "1. Telegramda @BotFather ga /newbot yozing va bot yarating.\n"
                 "2. U bergan tokenni yuqoriga kiriting, «Bot orqali boshqarish»ni yoqing va saqlang.\n"
-                "3. Botingizga /login PAROL yozing (qurilma paroli).\n"
+                "3. «Foydalanuvchi qo‘shish» ni bosing va 5 daqiqa ichida botingizga /start yozing. Parol kerak emas.\n"
                 "4. Pastdagi tugmalar: Zvonok, Holat, Jadval, Musiqa, To‘xtatish, Ta’til.",
                 style: TextStyle(color: c.muted, fontSize: 14, height: 1.5),
               ),
