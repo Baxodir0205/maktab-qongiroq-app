@@ -31,15 +31,15 @@ Future<void> _font(String family, List<String> files) async {
 void _demo() {
   ble.link = Link.ready;
   ble.deviceName = 'MaktabQongiroq';
-  ble.fw = '12.0-C3';
+  ble.fw = '12.2-C3';
   ble.status = {
     'r': 'status', 't': '09:31:47', 'd': '09.12.2026', 'w': 'Chorshanba', 'rtc': true, 'lost': true,
     'frz': false, 'st': 'Kutish holatida', 'busy': false, 'nx': '09:35 · 2-tanaffus (boshlanishi)', 'ns': 193,
     'bell': false, 'amp': false, 'mp3': true, 'nf': 12, 'en': true, 'ring': 7, 'heap': 143360, 'up': 23400,
-    'boot': 14, 'wifi': 2, 'ip': '192.168.0.57', 'rssi': -61, 'tg': 2, 'tgx': false, 'ntp': true, 'ntpa': 1260,
+    'boot': 14, 'wifi': 2, 'ip': '192.168.43.64', 'rssi': -61, 'tg': 2, 'tgx': false, 'tgu': 'Maktab23_bot', 'ntp': true, 'ntpa': 1260,
   };
   ble.cfg = {
-    'r': 'cfg', 'fw': '12.1-C3', 'name': 'MaktabQongiroq', 'rh': true, 'bc': 2, 'bl': 3, 'bg': 800, 'ph': 120,
+    'r': 'cfg', 'fw': '12.2-C3', 'name': 'MaktabQongiroq', 'rh': true, 'bc': 2, 'bl': 3, 'bg': 800, 'ph': 120,
     'md': 10, 'ms': 10, 'tl': 2000, 'vol': 20, 'ra': true, 'rf': 1, 'rt': 30, 'nr': true, 'nh': 3, 'en': true,
     'won': true, 'wssid': 'Maktab_23', 'wpset': true, 'ntp': true, 'tz': 5, 'tgon': true, 'tgset': true,
     'tgtok': '712345...k9Qw', 'adm': [
@@ -136,7 +136,7 @@ void main() {
   });
   testWidgets('6 internet', (t) async {
     addTearDown(t.view.reset);
-    await _shot(t, _app(const InternetPage()), '6_internet');
+    await _shot(t, _app(const WifiPage()), '6_wifi');
   });
   testWidgets('8 uy katta shrift', (t) async {
     addTearDown(t.view.reset);
@@ -153,6 +153,10 @@ void main() {
     addTearDown(t.view.reset);
     final w = Week.fromBells(ble.bells);
     await _shot(t, _app(Scaffold(body: SafeArea(child: LessonSheet(week: w, dw: 6, index: 6)))), '10_dars_oynasi');
+  });
+  testWidgets('11 telegram', (t) async {
+    addTearDown(t.view.reset);
+    await _shot(t, _app(const TelegramPage()), '11_telegram');
   });
   testWidgets('7 uy tungi', (t) async {
     addTearDown(t.view.reset);

@@ -107,7 +107,7 @@ class LinkDot extends StatelessWidget {
     return ListenableBuilder(
       listenable: ble,
       builder: (context, _) =>
-          ble.ready ? StatusDot('Ulangan', c.ok) : StatusDot('Ulanmagan', c.danger),
+          ble.ready ? StatusDot('Bluetooth', c.ok) : StatusDot('Ulanmagan', c.danger),
     );
   }
 }

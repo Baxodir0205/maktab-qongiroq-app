@@ -8,7 +8,7 @@ import 'models.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-const String kAppVersion = '1.2';
+const String kAppVersion = '1.3';
 
 class SettingsTab extends StatelessWidget {
   const SettingsTab({super.key});
@@ -24,18 +24,41 @@ class SettingsTab extends StatelessWidget {
         final c = C.of(context);
         final cfg = ble.cfg;
         final s = ble.status;
-        final wifi = iv(s, 'wifi'), tg = iv(s, 'tg');
-        String net;
-        Color dot;
+
+        // Wi-Fi
+        final wifi = iv(s, 'wifi');
+        String wTxt;
+        Color wDot;
         if (!bv(cfg, 'won')) {
-          net = "Wi-Fi o‘chiq";
-          dot = c.muted;
+          wTxt = "O‘chirilgan";
+          wDot = c.muted;
         } else if (wifi == 2) {
-          net = bv(cfg, 'tgon') ? (tg == 2 ? 'Wi-Fi ulangan · bot ishlayapti' : 'Wi-Fi ulangan · bot ulanmagan') : 'Wi-Fi ulangan';
-          dot = (bv(cfg, 'tgon') && tg != 2) ? c.warn : c.ok;
+          wTxt = '${sv(cfg, 'wssid')}, ${sv(s, 'ip')}';
+          wDot = c.ok;
+        } else if (wifi >= 3) {
+          wTxt = '${sv(cfg, 'wssid')}, ${wifi == 3 ? 'topilmadi' : 'ulanmadi'}';
+          wDot = c.danger;
         } else {
-          net = 'Wi-Fi ulanmagan';
-          dot = c.danger;
+          wTxt = '${sv(cfg, 'wssid')}, ulanmoqda';
+          wDot = c.warn;
+        }
+
+        // Telegram
+        final tg = iv(s, 'tg');
+        String tTxt;
+        Color tDot;
+        if (!bv(cfg, 'tgon')) {
+          tTxt = "O‘chirilgan";
+          tDot = c.muted;
+        } else if (tg == 2) {
+          tTxt = sv(s, 'tgu').isNotEmpty ? '@${sv(s, 'tgu')}' : 'Ishlayapti';
+          tDot = c.ok;
+        } else if (tg >= 3) {
+          tTxt = tg == 3 ? "Token noto‘g‘ri" : 'Konflikt';
+          tDot = c.danger;
+        } else {
+          tTxt = iv(s, 'wifi') == 2 ? 'Ulanmoqda' : 'Wi-Fi kutilmoqda';
+          tDot = c.warn;
         }
 
         return SafeArea(
@@ -49,39 +72,49 @@ class SettingsTab extends StatelessWidget {
                 ListRow(
                   icon: Icons.link,
                   title: 'Ulanish',
-                  subtitle: ble.deviceName.isEmpty ? 'Qurilma' : ble.deviceName,
+                  subtitle: 'Bluetooth, ${ble.deviceName.isEmpty ? 'qurilma' : ble.deviceName}',
                   dot: c.ok,
                   onTap: () => _go(context, const ConnectionPage()),
                 ),
                 ListRow(
+                  icon: Icons.wifi,
+                  title: 'Wi-Fi',
+                  subtitle: wTxt,
+                  dot: wDot,
+                  onTap: () => _go(context, const WifiPage()),
+                ),
+                ListRow(
+                  icon: Icons.near_me_outlined,
+                  title: 'Telegram bot',
+                  subtitle: tTxt,
+                  dot: tDot,
+                  onTap: () => _go(context, const TelegramPage()),
+                ),
+                ListRow(
                   icon: Icons.notifications_none,
-                  title: "Qo‘ng‘iroq signali",
+                  title: "Qo‘ng‘iroq",
                   subtitle: '${iv(cfg, 'bc', 2)} marta × ${iv(cfg, 'bl', 3)} sek',
+                  dot: c.ok,
                   onTap: () => _go(context, const SignalPage()),
                 ),
                 ListRow(
                   icon: Icons.speaker_outlined,
-                  title: 'Usilitel va musiqa',
-                  subtitle: 'Ovoz ${iv(cfg, 'vol', 20)}/30',
+                  title: 'Musiqa va usilitel',
+                  subtitle: bv(s, 'mp3') ? 'Ovoz ${iv(cfg, 'vol', 20)}, ${iv(s, 'nf')} ta fayl' : "MP3 modul yo‘q",
+                  dot: bv(s, 'mp3') ? c.ok : c.danger,
                   onTap: () => _go(context, const AudioPage()),
-                ),
-                ListRow(
-                  icon: Icons.wifi,
-                  title: 'Internet va Telegram',
-                  subtitle: net,
-                  dot: dot,
-                  onTap: () => _go(context, const InternetPage()),
                 ),
                 ListRow(
                   icon: Icons.memory,
                   title: 'Qurilma',
-                  subtitle: 'Rele: ${bv(cfg, 'rh') ? 'Active HIGH' : 'Active LOW'} · parol, nomi',
+                  subtitle: 'Rele ${bv(cfg, 'rh') ? 'Active HIGH' : 'Active LOW'}, parol',
+                  dot: c.ok,
                   onTap: () => _go(context, const DevicePage()),
                 ),
               ]),
               const SizedBox(height: 14),
               Text(
-                'Ilova $kAppVersion${ble.fw.isEmpty ? '' : ' · Dastur ${ble.fw}'}',
+                'Ilova $kAppVersion${ble.fw.isEmpty ? '' : ', proshivka ${ble.fw.replaceAll('-C3', '')}'}',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: c.muted, fontSize: 14),
               ),
@@ -191,7 +224,7 @@ class _SignalPageState extends State<SignalPage> {
   Widget build(BuildContext context) {
     final c = C.of(context);
     return SubPage(
-      title: "Qo‘ng‘iroq signali",
+      title: "Qo‘ng‘iroq",
       bottom: DarkButton('Saqlash', busy: _saving, onTap: _save),
       children: [
         Text(
@@ -261,7 +294,7 @@ class _AudioPageState extends State<AudioPage> {
   Widget build(BuildContext context) {
     final c = C.of(context);
     return SubPage(
-      title: 'Usilitel va musiqa',
+      title: 'Musiqa va usilitel',
       bottom: DarkButton('Saqlash', busy: _saving, onTap: _save),
       children: [
         const GroupTitle('Ovoz balandligi'),
