@@ -48,8 +48,8 @@ class BleService extends ChangeNotifier {
   // ------------------------------------------------------------
   //  Ulanish
   // ------------------------------------------------------------
-  Future<void> connect(BluetoothDevice d, String name) async {
-    await disconnect();
+  Future<void> connect(BluetoothDevice d, String name, {bool silent = false}) async {
+    if (!silent) await disconnect();
     _userDisconnect = false;
     device = d;
     deviceName = name;
@@ -85,7 +85,7 @@ class BleService extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       lastError = "Ulanib bo'lmadi: ${_short(e)}";
-      link = Link.idle;
+      if (!silent) link = Link.idle;
       try {
         await d.disconnect();
       } catch (_) {}
@@ -110,8 +110,44 @@ class BleService extends ChangeNotifier {
     }
   }
 
+  bool _reconnecting = false;
+
+  /// Kutilmagan uzilishda ekranni tark etmasdan o'zi qayta ulanadi (saqlangan parol bilan)
+  Future<void> _reconnect(BluetoothDevice d, String name) async {
+    _reconnecting = true;
+    final pin = await savedPin(d.remoteId.str);
+    for (int i = 0; i < 5 && !_userDisconnect && pin != null; i++) {
+      await Future.delayed(Duration(milliseconds: 800 + 700 * i));
+      if (_userDisconnect) break;
+      await connect(d, name, silent: true);
+      if (link == Link.needPin && await auth(pin)) {
+        _reconnecting = false;
+        return;
+      }
+    }
+    _reconnecting = false;
+    if (_userDisconnect) return;
+    try {
+      await d.disconnect();
+    } catch (_) {}
+    link = Link.idle;
+    lastError = 'Qurilma bilan aloqa uzildi';
+    _failPending('Aloqa uzildi');
+    _cleanup();
+    notifyListeners();
+  }
+
   void _onLost() {
-    if (link == Link.idle) return;
+    if (link == Link.idle || _reconnecting) return;
+    final d = device;
+    if (!_userDisconnect && link == Link.ready && d != null) {
+      link = Link.connecting;
+      _failPending('Aloqa uzildi');
+      _cleanup();
+      notifyListeners();
+      _reconnect(d, deviceName);
+      return;
+    }
     link = Link.idle;
     if (!_userDisconnect) lastError = 'Qurilma bilan aloqa uzildi';
     _failPending('Aloqa uzildi');
