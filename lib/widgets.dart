@@ -357,9 +357,18 @@ class AlarmBox extends StatelessWidget {
     final c = C.of(context);
     return Container(
       margin: const EdgeInsets.only(top: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(color: c.dangerBg, borderRadius: BorderRadius.circular(14)),
-      child: Text(text, style: TextStyle(color: c.danger, fontWeight: FontWeight.w500)),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(color: c.dangerBg, borderRadius: BorderRadius.circular(12)),
+      child: Row(children: [
+        Icon(Icons.warning_amber_rounded, color: c.danger, size: 18),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: c.danger, fontWeight: FontWeight.w500, fontSize: 14)),
+        ),
+      ]),
     );
   }
 }
@@ -394,7 +403,12 @@ class DarkButton extends StatelessWidget {
                   ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: c.paper))
                   : Row(mainAxisSize: MainAxisSize.min, children: [
                       if (icon != null) ...[Icon(icon, color: c.paper, size: 20), const SizedBox(width: 8)],
-                      Text(label, style: TextStyle(color: c.paper, fontWeight: FontWeight.w600, fontSize: 16)),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(label, style: TextStyle(color: c.paper, fontWeight: FontWeight.w600, fontSize: 16)),
+                        ),
+                      ),
                     ]),
             ),
           ),
@@ -434,9 +448,10 @@ class OutlineBtn extends StatelessWidget {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 if (icon != null) ...[Icon(icon, size: 19, color: fg), const SizedBox(width: 7)],
                 Flexible(
-                  child: Text(label,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: fg)),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(label, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: fg)),
+                  ),
                 ),
               ]),
             ),

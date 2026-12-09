@@ -20,6 +20,12 @@ class MaktabApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
+      // Telefonda shrift juda katta qilib qo'yilgan bo'lsa ham ekranga sig'ishi uchun
+      builder: (context, child) => MediaQuery.withClampedTextScaling(
+        minScaleFactor: 0.9,
+        maxScaleFactor: 1.1,
+        child: child ?? const SizedBox(),
+      ),
       home: const ScanPage(),
     );
   }

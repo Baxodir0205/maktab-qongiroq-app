@@ -6,6 +6,7 @@ String hhmm(int h, int m) => '${two(h)}:${two(m)}';
 /// Kun bitlari: bit0 = Yakshanba ... bit6 = Shanba (qurilmadagi kabi)
 const List<int> kColDow = [1, 2, 3, 4, 5, 6, 0]; // jadval ustunlari: Du..Sh, Ya
 const List<String> kDowShort = ['Ya', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh'];
+const List<String> kDowFull = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
 const int kDaysAll = 0x7F; // har kuni
 const int kDaysSchool = 0x7E; // Du..Sh (6 kunlik o'quv haftasi)
 const int kDaysWork = 0x3E; // Du..Ju

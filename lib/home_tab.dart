@@ -141,7 +141,11 @@ class _HomeTabState extends State<HomeTab> {
 
                 // ---------- Soat ----------
                 const SizedBox(height: 6),
-                Text(s.isEmpty ? '--:--:--' : sv(s, 't'), style: disp(54, weight: FontWeight.w300, color: c.ink)),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(s.isEmpty ? '--:--:--' : sv(s, 't'), style: disp(44, weight: FontWeight.w300, color: c.ink)),
+                ),
                 Text(
                   s.isEmpty ? "Ma'lumot kutilmoqda" : '${sv(s, 'w')} · ${sv(s, 'd')}',
                   style: TextStyle(color: c.muted, fontSize: 15),
@@ -150,17 +154,16 @@ class _HomeTabState extends State<HomeTab> {
                 Text(
                   sv(s, 'st'),
                   style: TextStyle(
-                    fontSize: 18,
+                    fontSize: 16,
                     fontWeight: FontWeight.w500,
                     color: (bv(s, 'bell') || busy) ? c.hot : (en ? c.ink : c.muted),
                   ),
                 ),
                 if (s.isNotEmpty && !bv(s, 'rtc'))
-                  const AlarmBox('Soat moduli (DS3231) topilmadi. Simlarni tekshiring: SDA → 5, SCL → 6.'),
+                  const AlarmBox('Soat moduli topilmadi'),
                 if (bv(s, 'lost'))
-                  const AlarmBox(
-                      "Soat moduli quvvatsiz qolgan — vaqt noto‘g‘ri bo‘lishi mumkin. «Vaqtni sozlash»ni bosing va CR2032 batareyani tekshiring."),
-                if (bv(s, 'frz')) const AlarmBox("Soat moduli javob bermayapti — qo‘ng‘iroqlar chalinmasligi mumkin!"),
+                  const AlarmBox("Soat vaqti yo‘qolgan — vaqtni sozlang"),
+                if (bv(s, 'frz')) const AlarmBox('Soat moduli javob bermayapti'),
 
                 // ---------- Keyingi qo'ng'iroq ----------
                 const SizedBox(height: 18),
@@ -177,7 +180,7 @@ class _HomeTabState extends State<HomeTab> {
                     ),
                     if (ns >= 0) ...[
                       const SizedBox(height: 6),
-                      Text(fmtLeft(ns), style: disp(22, color: c.cold)),
+                      Text(fmtLeft(ns), style: disp(20, color: c.cold)),
                     ],
                   ],
                 ),
@@ -190,7 +193,7 @@ class _HomeTabState extends State<HomeTab> {
                   onPointerCancel: (_) => _ringStop(),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 150),
-                    height: 60,
+                    height: 56,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: _ringing ? Colors.transparent : c.hot,
@@ -200,7 +203,7 @@ class _HomeTabState extends State<HomeTab> {
                     child: Text(
                       _ringing ? 'Chalinmoqda — qo‘yib yuboring' : 'Zvonok — bosib turing',
                       style: TextStyle(
-                        fontSize: 18,
+                        fontSize: 17,
                         fontWeight: FontWeight.w600,
                         color: _ringing ? c.ink : Colors.white,
                       ),
@@ -210,7 +213,7 @@ class _HomeTabState extends State<HomeTab> {
                 const SizedBox(height: 10),
                 Row(children: [
                   Expanded(
-                    child: OutlineBtn('Haqiqiy zvonok',
+                    child: OutlineBtn('Signal berish',
                         icon: Icons.notifications_active_outlined,
                         onTap: busy ? null : () => _do({'c': 'beep'}, 'Zvonok chalinmoqda')),
                   ),

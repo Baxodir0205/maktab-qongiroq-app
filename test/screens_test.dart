@@ -12,9 +12,12 @@ import 'package:maktab_qongiroq/home_page.dart';
 import 'package:maktab_qongiroq/home_tab.dart';
 import 'package:maktab_qongiroq/internet_page.dart';
 import 'package:maktab_qongiroq/models.dart';
+import 'package:maktab_qongiroq/raw_bells.dart';
 import 'package:maktab_qongiroq/schedule_tab.dart';
 import 'package:maktab_qongiroq/settings_tab.dart';
 import 'package:maktab_qongiroq/theme.dart';
+import 'package:maktab_qongiroq/timetable.dart';
+import 'package:maktab_qongiroq/week_editor.dart';
 
 Future<void> _font(String family, List<String> files) async {
   final loader = FontLoader(family);
@@ -30,13 +33,13 @@ void _demo() {
   ble.deviceName = 'MaktabQongiroq';
   ble.fw = '12.0-C3';
   ble.status = {
-    'r': 'status', 't': '09:31:47', 'd': '09.12.2026', 'w': 'Chorshanba', 'rtc': true, 'lost': false,
+    'r': 'status', 't': '09:31:47', 'd': '09.12.2026', 'w': 'Chorshanba', 'rtc': true, 'lost': true,
     'frz': false, 'st': 'Kutish holatida', 'busy': false, 'nx': '09:35 · 2-tanaffus (boshlanishi)', 'ns': 193,
     'bell': false, 'amp': false, 'mp3': true, 'nf': 12, 'en': true, 'ring': 7, 'heap': 143360, 'up': 23400,
     'boot': 14, 'wifi': 2, 'ip': '192.168.0.57', 'rssi': -61, 'tg': 2, 'tgx': false, 'ntp': true, 'ntpa': 1260,
   };
   ble.cfg = {
-    'r': 'cfg', 'fw': '12.0-C3', 'name': 'MaktabQongiroq', 'rh': true, 'bc': 2, 'bl': 3, 'bg': 800, 'ph': 120,
+    'r': 'cfg', 'fw': '12.1-C3', 'name': 'MaktabQongiroq', 'rh': true, 'bc': 2, 'bl': 3, 'bg': 800, 'ph': 120,
     'md': 10, 'ms': 10, 'tl': 2000, 'vol': 20, 'ra': true, 'rf': 1, 'rt': 30, 'nr': true, 'nh': 3, 'en': true,
     'won': true, 'wssid': 'Maktab_23', 'wpset': true, 'ntp': true, 'tz': 5, 'tgon': true, 'tgset': true,
     'tgtok': '712345...k9Qw', 'adm': [
@@ -44,37 +47,41 @@ void _demo() {
       {'id': 987654321, 'n': 'Direktor'},
     ],
   };
-  final raw = [
-    [1, 8, 0, 8, 0, 0, '1-navbat boshi'],
-    [0, 8, 45, 8, 50, 1, '1-tanaffus'],
-    [0, 9, 35, 9, 40, 1, '2-tanaffus'],
-    [0, 10, 25, 10, 35, 1, 'Katta tanaffus'],
-    [0, 11, 20, 11, 25, 1, '4-tanaffus'],
-    [0, 12, 10, 12, 15, 1, '5-tanaffus'],
-    [0, 13, 0, 13, 5, 1, 'Navbat almashdi'],
-    [0, 13, 50, 13, 55, 1, '6-tanaffus'],
-    [1, 18, 0, 18, 0, 0, 'Darslar tugadi'],
-  ];
-  ble.bells = [
-    for (int i = 0; i < raw.length; i++)
-      Bell(
-        i: i,
-        k: raw[i][0] as int,
-        sh: raw[i][1] as int,
-        sm: raw[i][2] as int,
-        eh: raw[i][3] as int,
-        em: raw[i][4] as int,
-        d: i == 8 ? kDaysWork : kDaysSchool,
-        m: raw[i][5] == 1,
-        t: i == 3 ? 2 : 0,
-        l: raw[i][6] as String,
-      ),
-  ];
+  // Du-Ju: 12 dars (2 navbat), Shanba: 8 dars, 7-8 darslar qisqa
+  final full = generateLessons(first: 8 * 60, count: 6, length: 45, gap: 5, bigAfter: 3, bigGap: 10)
+    ..addAll(generateLessons(first: 13 * 60 + 5, count: 6, length: 45, gap: 5, bigAfter: 0, bigGap: 10));
+  final sat = [for (final l in full.take(6)) l.copy()]
+    ..addAll(generateLessons(first: 13 * 60 + 5, count: 2, length: 40, gap: 5, bigAfter: 0, bigGap: 10));
+  final week = Week({
+    for (final d in [1, 2, 3, 4, 5]) d: [for (final l in full) l.copy()],
+    6: sat,
+  });
+  ble.bells = week.toBells(const []);
+  for (int i = 0; i < ble.bells.length; i++) {
+    final b = ble.bells[i];
+    ble.bells[i] = Bell(i: i, k: b.k, sh: b.sh, sm: b.sm, eh: b.eh, em: b.em, d: b.d, m: b.m, t: b.t, l: b.l);
+  }
+  // Tekshiruv: qo'ng'iroqlardan darslar qayta to'g'ri tiklanishi kerak
+  final back = Week.fromBells(ble.bells);
+  for (final d in [1, 2, 3, 4, 5, 6]) {
+    final a = week.of(d), b = back.of(d);
+    if (a.length != b.length) throw StateError('Tiklash xato: kun $d, ${a.length} != ${b.length}');
+    for (int i = 0; i < a.length; i++) {
+      if (a[i].s != b[i].s || a[i].e != b[i].e) throw StateError('Tiklash xato: kun $d, $i-dars');
+    }
+  }
+  // ignore: avoid_print
+  print('DEMO: ${ble.bells.length} ta qo\'ng\'iroq, tiklash to\'g\'ri');
   ble.tracks = List<String>.generate(30, (i) => i == 0 ? 'Marsh' : (i == 1 ? 'Bahor valsi' : ''));
 }
 
 Widget _app(Widget home, {bool dark = false, int? tab}) => MaterialApp(
       debugShowCheckedModeBanner: false,
+      builder: (context, child) => MediaQuery.withClampedTextScaling(
+        minScaleFactor: 0.9,
+        maxScaleFactor: 1.1,
+        child: child ?? const SizedBox(),
+      ),
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
       themeMode: dark ? ThemeMode.dark : ThemeMode.light,
@@ -130,6 +137,22 @@ void main() {
   testWidgets('6 internet', (t) async {
     addTearDown(t.view.reset);
     await _shot(t, _app(const InternetPage()), '6_internet');
+  });
+  testWidgets('8 uy katta shrift', (t) async {
+    addTearDown(t.view.reset);
+    t.platformDispatcher.textScaleFactorTestValue = 1.35;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await _shot(t, _app(const HomeTab(), tab: 0), '8_uy_katta_shrift');
+  });
+  testWidgets('9 umumiy jadval', (t) async {
+    addTearDown(t.view.reset);
+    final w = Week.fromBells(ble.bells);
+    await _shot(t, _app(WeekEditor(days: const {1, 2, 3, 4, 5, 6}, initial: w.of(1))), '9_umumiy_jadval');
+  });
+  testWidgets('10 dars oynasi', (t) async {
+    addTearDown(t.view.reset);
+    final w = Week.fromBells(ble.bells);
+    await _shot(t, _app(Scaffold(body: SafeArea(child: LessonSheet(week: w, dw: 6, index: 6)))), '10_dars_oynasi');
   });
   testWidgets('7 uy tungi', (t) async {
     addTearDown(t.view.reset);
