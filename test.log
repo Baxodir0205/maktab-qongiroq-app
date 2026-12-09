@@ -1,0 +1,23 @@
+
+::group::✅ Passing tests
+✅ (setUpAll)
+DEMO: 15 ta qo'ng'iroq, tiklash to'g'ri
+✅ 1 uy
+✅ 2 jadval
+✅ 3 sozlamalar
+✅ 4 tahrirlash
+✅ 5 signal
+✅ 6 internet
+✅ 8 uy katta shrift
+✅ 9 umumiy jadval
+✅ 10 dars oynasi
+✅ 11 telegram
+✅ 12 ulanish ikkalasi
+✅ 13 ulanish joylashuv
+✅ 14 ulanish tungi
+✅ 15 ulanish katta shrift
+✅ 16 telegram qoshish
+✅ 7 uy tungi
+::endgroup::
+
+🎉 16 tests passed.
