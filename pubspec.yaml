@@ -9,8 +9,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  # 1.x versiya ataylab qotirilgan: API barqaror va litsenziya parametri talab qilinmaydi
-  flutter_blue_plus: 1.35.5
+  # 1.x versiya ataylab tanlangan: API barqaror va litsenziya parametri talab qilinmaydi.
+  # 1.35.10 dan boshlab Android compileSdk ilovadan olinadi (eski versiya 33 bilan yig'ilmaydi).
+  flutter_blue_plus: ">=1.35.10 <2.0.0"
   shared_preferences: ^2.3.0
 
 dev_dependencies:
