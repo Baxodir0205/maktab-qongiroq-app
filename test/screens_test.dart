@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:maktab_qongiroq/need_card.dart';
 import 'package:maktab_qongiroq/ble.dart';
 import 'package:maktab_qongiroq/home_page.dart';
 import 'package:maktab_qongiroq/home_tab.dart';
@@ -18,6 +19,7 @@ import 'package:maktab_qongiroq/settings_tab.dart';
 import 'package:maktab_qongiroq/theme.dart';
 import 'package:maktab_qongiroq/timetable.dart';
 import 'package:maktab_qongiroq/week_editor.dart';
+import 'package:maktab_qongiroq/widgets.dart';
 
 Future<void> _font(String family, List<String> files) async {
   final loader = FontLoader(family);
@@ -157,6 +159,46 @@ void main() {
   testWidgets('11 telegram', (t) async {
     addTearDown(t.view.reset);
     await _shot(t, _app(const TelegramPage()), '11_telegram');
+  });
+  Widget scanMock(Widget card, String dot) => Builder(builder: (context) {
+        final c = C.of(context);
+        return Scaffold(
+          body: SafeArea(
+            child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 28), children: [
+              PageHeader('Ulanish', trailing: StatusDot(dot, c.danger)),
+              Text(
+                "Maktab qo‘ng‘irog‘i qurilmasini tanlang. Ro‘yxatda faqat sizning qurilmalaringiz ko‘rinadi.",
+                style: TextStyle(color: c.muted, fontSize: 15),
+              ),
+              const SizedBox(height: 16),
+              card,
+            ]),
+          ),
+        );
+      });
+  testWidgets('12 ulanish ikkalasi', (t) async {
+    addTearDown(t.view.reset);
+    await _shot(t, _app(scanMock(const NeedOnCard(btOn: false, locOn: false, showLoc: true), 'Bluetooth o‘chiq')),
+        '12_ulanish_ikkalasi');
+  });
+  testWidgets('13 ulanish joylashuv', (t) async {
+    addTearDown(t.view.reset);
+    await _shot(t, _app(scanMock(const NeedOnCard(btOn: true, locOn: false, showLoc: true), 'Joylashuv o‘chiq')),
+        '13_ulanish_joylashuv');
+  });
+  testWidgets('14 ulanish tungi', (t) async {
+    addTearDown(t.view.reset);
+    await _shot(
+        t,
+        _app(scanMock(const NeedOnCard(btOn: false, locOn: false, showLoc: true), 'Bluetooth o‘chiq'), dark: true),
+        '14_ulanish_tungi');
+  });
+  testWidgets('15 ulanish katta shrift', (t) async {
+    addTearDown(t.view.reset);
+    t.platformDispatcher.textScaleFactorTestValue = 1.35;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await _shot(t, _app(scanMock(const NeedOnCard(btOn: false, locOn: false, showLoc: true), 'Bluetooth o‘chiq')),
+        '15_ulanish_katta_shrift');
   });
   testWidgets('7 uy tungi', (t) async {
     addTearDown(t.view.reset);

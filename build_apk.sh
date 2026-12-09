@@ -28,6 +28,14 @@ if [ -d "$SRC/assets" ]; then mkdir -p "$APP/assets" && cp -r "$SRC/assets/." "$
 if [ -d "$SRC/test" ]; then mkdir -p "$APP/test" && cp -r "$SRC/test/." "$APP/test/"; fi
 if [ -d "$SRC/android_icons" ]; then cp -r "$SRC/android_icons/." "$APP/android/app/src/main/res/"; fi
 
+# MainActivity: joylashuv holati va sozlamalarni ochish uchun kanal
+MA="$(find "$APP/android/app/src/main" -name 'MainActivity.kt' | head -n 1)"
+if [ -n "$MA" ] && [ -f "$SRC/android_src/MainActivity.kt" ]; then
+  PKG="$(grep -m1 '^package ' "$MA")"
+  { echo "$PKG"; echo; cat "$SRC/android_src/MainActivity.kt"; } > "$MA.new" && mv "$MA.new" "$MA"
+  echo "MainActivity yangilandi ($PKG)"
+fi
+
 # 3) AndroidManifest: Bluetooth ruxsatlari va ilova nomi
 MAN="$APP/android/app/src/main/AndroidManifest.xml"
 python3 - "$MAN" <<'PYEOF'

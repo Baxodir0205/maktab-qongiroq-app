@@ -7,6 +7,8 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 import 'ble.dart';
 import 'home_page.dart';
+import 'need_card.dart';
+import 'system.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -18,7 +20,7 @@ class ScanPage extends StatefulWidget {
   State<ScanPage> createState() => _ScanPageState();
 }
 
-class _ScanPageState extends State<ScanPage> {
+class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
   List<ScanResult> _results = [];
   bool _scanning = false;
   bool _busy = false;
@@ -27,6 +29,14 @@ class _ScanPageState extends State<ScanPage> {
   String? _lastId;
   String _lastName = '';
 
+  // Android 11 va eskilarida qidirish uchun joylashuv (GPS) ham yoniq bo'lishi kerak
+  bool _locNeeded = false;
+  bool _locOn = true;
+  bool _permDenied = false;
+  Timer? _locTimer;
+  bool _sysOk = true; // joylashuv holatini tizimdan bilish mumkinmi
+  DateTime _locErrAt = DateTime(2000);
+
   StreamSubscription<List<ScanResult>>? _resSub;
   StreamSubscription<bool>? _scanSub;
   StreamSubscription<BluetoothAdapterState>? _adSub;
@@ -34,6 +44,8 @@ class _ScanPageState extends State<ScanPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _initSys();
     _resSub = FlutterBluePlus.scanResults.listen((r) {
       // Faqat bizning xizmat UUID si bor qurilmalar (boshqa Bluetooth qurilmalar ko'rinmaydi)
       final own = r.where((x) => x.advertisementData.serviceUuids.contains(kSvcUuid)).toList()
@@ -65,8 +77,50 @@ class _ScanPageState extends State<ScanPage> {
     }
   }
 
+  Future<void> _initSys() async {
+    final sdk = await Sys.sdk();
+    if (!mounted) return;
+    setState(() => _locNeeded = sdk > 0 && sdk < 31);
+    await _checkLoc();
+  }
+
+  /// Joylashuv holatini tekshiradi; yoqilgan zahoti qidiruvni boshlaydi
+  Future<void> _checkLoc() async {
+    if (!_locNeeded) return;
+    final on = await Sys.locationOn();
+    if (!mounted) return;
+    if (on == null) {
+      // holatni bilib bo'lmadi: kuzatishni to'xtatamiz, ilovaga qaytganda qayta qidiriladi
+      _sysOk = false;
+      _locTimer?.cancel();
+      _locTimer = null;
+      return;
+    }
+    final was = _locOn;
+    if (on != was) setState(() => _locOn = on);
+    if (!on) {
+      // o'chiq bo'lsa, foydalanuvchi yoqquncha har soniyada tekshirib turamiz
+      _locTimer ??= Timer.periodic(const Duration(milliseconds: 1200), (_) => _checkLoc());
+    } else {
+      _locTimer?.cancel();
+      _locTimer = null;
+      // yoqildi: qidiruvni o'zi boshlaydi (takrorlanib qolmasligi uchun 2 soniya oraliq)
+      if (!was && DateTime.now().difference(_locErrAt) > const Duration(seconds: 2)) _scan();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkLoc();
+      if (_permDenied || (!_sysOk && _locNeeded && !_locOn)) _scan();
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _locTimer?.cancel();
     _resSub?.cancel();
     _scanSub?.cancel();
     _adSub?.cancel();
@@ -74,16 +128,46 @@ class _ScanPageState extends State<ScanPage> {
     super.dispose();
   }
 
-  Future<void> _scan() async {
-    if (_adapter != BluetoothAdapterState.on) return;
+  Future<bool> _scan() async {
+    if (_adapter != BluetoothAdapterState.on) return false;
+    if (_locNeeded && !_locOn) return false;
     try {
       await FlutterBluePlus.startScan(
         withServices: [kSvcUuid],
         timeout: const Duration(seconds: 10),
       );
+      if (_permDenied && mounted) setState(() => _permDenied = false);
+      return true;
     } catch (e) {
-      if (mounted) snack(context, "Qidirib bo'lmadi: $e");
+      if (!mounted) return false;
+      final m = e.toString().toLowerCase();
+      if (m.contains('location services')) {
+        // joylashuv o'chiq: kartada ko'rsatamiz va yoqilishini kutamiz
+        _locErrAt = DateTime.now();
+        setState(() {
+          _locNeeded = true;
+          _locOn = false;
+        });
+        _checkLoc();
+      } else if (m.contains('permission')) {
+        setState(() => _permDenied = true);
+      } else {
+        snack(context, "Qidirib bo'lmadi. Qayta urinib ko'ring.");
+      }
+      return false;
     }
+  }
+
+  Future<void> _turnOnBt() async {
+    try {
+      await FlutterBluePlus.turnOn();
+    } catch (_) {}
+  }
+
+  Future<void> _askPerm() async {
+    // avval qayta so'raymiz; Android yana so'ramasa, ilova sozlamalarini ochamiz
+    final ok = await _scan();
+    if (!ok && _permDenied) await Sys.openApp();
   }
 
   Future<void> _stopScan() async {
@@ -173,9 +257,12 @@ class _ScanPageState extends State<ScanPage> {
     final on = _adapter == BluetoothAdapterState.on;
     final unauthorized = _adapter == BluetoothAdapterState.unauthorized;
 
+    final locOff = _locNeeded && !_locOn;
     Widget status;
     if (!on) {
-      status = StatusDot("Bluetooth yo'q", c.danger);
+      status = StatusDot('Bluetooth o‘chiq', c.danger);
+    } else if (locOff) {
+      status = StatusDot('Joylashuv o‘chiq', c.danger);
     } else if (_scanning) {
       status = StatusDot('Qidirilmoqda', c.warn);
     } else {
@@ -193,20 +280,23 @@ class _ScanPageState extends State<ScanPage> {
 
     if (_busy) {
       children.add(EmptyCard(icon: Icons.bluetooth, title: _busyText, text: 'Biroz kuting', loading: true));
-    } else if (!on) {
+    } else if (unauthorized || (_permDenied && on && !locOff)) {
       children.add(EmptyCard(
-        icon: Icons.bluetooth_disabled,
-        title: unauthorized ? 'Ruxsat berilmagan' : "Bluetooth o‘chiq",
-        text: unauthorized
-            ? "Telefon sozlamalarida ilovaga «Yaqin atrofdagi qurilmalar» ruxsatini bering."
-            : 'Qurilmaga ulanish uchun telefonda Bluetooth’ni yoqing.',
-        action: unauthorized
-            ? null
-            : DarkButton('Yoqish', icon: Icons.bluetooth, onTap: () async {
-                try {
-                  await FlutterBluePlus.turnOn();
-                } catch (_) {}
-              }),
+        icon: Icons.lock_outline,
+        title: 'Ruxsat bering',
+        text: _locNeeded
+            ? 'Qurilmani topish uchun ilovaga «Joylashuv» ruxsatini bering.'
+            : 'Qurilmani topish uchun ilovaga «Yaqin atrofdagi qurilmalar» ruxsatini bering.',
+        action: DarkButton('Ruxsat berish', icon: Icons.verified_user_outlined,
+            onTap: unauthorized ? Sys.openApp : _askPerm),
+      ));
+    } else if (!on || locOff) {
+      children.add(NeedOnCard(
+        btOn: on,
+        locOn: !locOff,
+        showLoc: _locNeeded,
+        onBt: _turnOnBt,
+        onLoc: Sys.openLocation,
       ));
     } else {
       final lastInList = _lastId != null && _results.any((r) => r.device.remoteId.str == _lastId);
