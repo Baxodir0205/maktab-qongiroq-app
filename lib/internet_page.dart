@@ -354,7 +354,7 @@ class _TelegramPageState extends State<TelegramPage> {
               Text(
                 "1. Telegramda @BotFather ga /newbot yozing va bot yarating.\n"
                 "2. U bergan tokenni yuqoriga kiriting, «Bot orqali boshqarish»ni yoqing va saqlang.\n"
-                "3. «Foydalanuvchi qo‘shish» ni bosing va 5 daqiqa ichida botingizga /start yozing. Parol kerak emas.\n"
+                "3. Botingizga /start yozing. Birinchi yozgan odam avtomatik qo‘shiladi, parol kerak emas. Keyingi odamlar uchun «Foydalanuvchi qo‘shish» ni bosing.\n"
                 "4. Pastdagi tugmalar: Zvonok, Holat, Jadval, Musiqa, To‘xtatish, Ta’til.",
                 style: TextStyle(color: c.muted, fontSize: 14, height: 1.5),
               ),
